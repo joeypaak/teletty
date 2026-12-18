@@ -43,6 +43,27 @@ test("dragging the divider resizes the chat list and saves once at the end", asy
   expect(app.saved.at(-1)?.sidebarWidth).toBe(start + 16)
 })
 
+test("a drag paints only the latest column per frame, then saves the release position once", async () => {
+  const app = await renderApp({ width: 120 })
+  setup = app.setup
+  const mouse = setup.mockMouse
+  const start = app.prefs.prefs.sidebarWidth
+  await mouse.pressDown(start, 10)
+  for (const x of [36, 40, 48, 43]) await mouse.moveTo(x, 10)
+  expect(app.prefs.prefs.sidebarWidth).toBe(start)
+  await setup.renderOnce()
+  expect(app.prefs.prefs.sidebarWidth).toBe(43)
+  expect(locate(setup.captureCharFrame(), "│").x).toBe(43)
+  expect(app.saved).toHaveLength(0)
+
+  await mouse.moveTo(50, 10)
+  await mouse.release(52, 10)
+  expect(app.prefs.prefs.sidebarWidth).toBe(52)
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(52)
+  expect(app.saved.map(p => p.sidebarWidth)).toEqual([52])
+})
+
 test("the chat list can't be squeezed below its minimum or crush the chat", async () => {
   const app = await renderApp({ width: 100 })
   setup = app.setup
@@ -85,6 +106,24 @@ test("bubbles: yours on the right, others on the left", async () => {
   // The bubble shows "mine" followed by its time; the sidebar preview shows "mine" with a badge.
   const bubble = frame.split("\n").map((line, y) => ({ y, x: line.search(/mine  \d\d:\d\d/) })).find((p) => p.x >= 0)!
   expect(bubble.x).toBeGreaterThan(locate(frame, "Very 1870s").x + 20)
+})
+
+test("sidebar previews and bubble timestamp placement follow edits and resizes", async () => {
+  const app = await renderApp({ width: 120, prefs: { messageLayout: "bubbles", wallpaper: "none" } })
+  setup = app.setup
+  const { actions } = app.store
+  await actions.selectChat(11)
+  await actions.send("short")
+  const sent = actions.activeMessages().at(-1)!
+  const text = "Updated message with enough words"
+  await actions.editMessage(11, sent.id, text)
+  const inline = /Updated message with enough words  edited \d\d:\d\d/
+  const wide = await setup.waitForFrame(f => inline.test(f))
+  expect(locate(wide, "Updated message").x).toBeLessThan(34)
+  await setup.mockMouse.drag(34, 10, 70, 10)
+  await setup.waitForFrame(f => f.includes(text) && !inline.test(f))
+  await setup.mockMouse.drag(70, 10, 34, 10)
+  await setup.waitForFrame(f => inline.test(f))
 })
 
 test("wallpaper dialog previews live, Enter keeps, Esc reverts", async () => {

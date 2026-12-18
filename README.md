@@ -126,6 +126,7 @@ In terminals that can draw images (kitty, Ghostty, WezTerm, iTerm2) chats show t
 | ---------------------------- | --------------------------------------------- |
 | `bun start`                  | Run (`--debug`, `--test-dc`, `--demo`, `--demo-login`) |
 | `bun run dev`                | Run with file watching                        |
+| `bun bench/resize.ts`        | Offline sidebar drag benchmark (list and bubbles, 1 or 4 moves per frame) |
 | `bun test`                   | Tests (headless, no network)                  |
 | `bun run test:integration`   | Real TDLib on Telegram's test servers         |
 | `bun run typecheck`          | Type-check                                    |

@@ -1,6 +1,6 @@
 import { MessageExtras } from "./interactions"
 import type { BorderCharacters, Renderable } from "@opentui/core"
-import { For, Match, onCleanup, Show, Switch } from "solid-js"
+import { createMemo, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { findMessage, type TelegramState } from "../state/reducer"
 import { albumAt, contentText, continues, displayName, messagePreview, originName } from "../state/selectors"
 import { splitBlocks } from "../telegram/text"
@@ -248,12 +248,13 @@ const bubbleBorder: BorderCharacters = {
 const bubbleTop = { ...bubbleBorder, horizontal: "▄" }
 const bubbleBottom = { ...bubbleBorder, horizontal: "▀" }
 
-/** A one-line plain message, short enough to put the time beside it. */
-function inlineText(m: Message, room: number, time: string): boolean {
-  if (m.reactions?.length || m.buttons?.length || m.content.kind !== "text" || m.replyTo || m.forwardedFrom) return false
+/** Minimum bubble width for a single line of text and its timestamp. */
+function inlineWidth(m: Message, time: string): number {
+  if (m.reactions?.length || m.buttons?.length || m.content.kind !== "text" || m.replyTo || m.forwardedFrom) return Infinity
   const blocks = splitBlocks(m.content.text)
   const only = blocks[0]
-  return blocks.length === 1 && only?.kind === "text" && !only.text.text.includes("\n") && Bun.stringWidth(only.text.text) + 2 + time.length <= room
+  if (blocks.length !== 1 || only?.kind !== "text" || only.text.text.includes("\n")) return Infinity
+  return Bun.stringWidth(only.text.text) + 2 + time.length
 }
 
 /**
@@ -265,7 +266,7 @@ export function MessageBubbles(props: MessagesProps) {
   const theme = useTheme()
   const media = mediaContext(props)
   const withAvatars = () => isGroup(props.chat) && props.avatars !== "off"
-  const maxText = () => Math.max(16, Math.floor(props.width * 0.7) - 4)
+  const maxText = createMemo(() => Math.max(16, Math.floor(props.width * 0.7) - 4))
 
   return (
     <For each={props.messages}>
@@ -280,7 +281,8 @@ export function MessageBubbles(props: MessagesProps) {
         }
         const showName = () => isGroup(props.chat) && !m.outgoing && first()
         const st = () => (m.failed ? { text: "failed", failed: true } : m.pending ? { text: "…", failed: false } : { text: (m.editDate ? "edited " : "") + clock(m.date), failed: false })
-        const inline = () => inlineText(m, maxText(), st().text)
+        const required = createMemo(() => inlineWidth(m, st().text))
+        const inline = () => required() <= maxText()
         const bg = () => (m.outgoing ? theme().bubbleOut : theme().bubbleIn)
         const Time = () => (
           <text fg={st().failed ? theme().error : theme().muted} flexShrink={0}>

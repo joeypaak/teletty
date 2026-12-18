@@ -1,6 +1,6 @@
 import type { ScrollBoxRenderable } from "@opentui/core"
 import { useBindings } from "@opentui/keymap/solid"
-import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js"
 import type { PrefsStore } from "../state/prefs"
 import { listKey } from "../state/reducer"
 import { chatsInList, previewText } from "../state/selectors"
@@ -214,13 +214,14 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
   const selected = () => (props.highlighted !== undefined ? props.highlighted : chat.id === view.selectedChatId)
   // Row = padding (2 left, 2 right) + avatar and gap; the rest is shared by text and the right-hand item.
   const inner = () => props.width - 4 - (hasAvatar() ? AVATAR.width + 1 : 0)
-  const time = () => (chat.lastMessage ? listTime(chat.lastMessage.date) : "")
+  const time = createMemo(() => chat.lastMessage ? listTime(chat.lastMessage.date) : "")
   const badge = () => (chat.unreadCount > 0 ? ` ${chat.unreadCount} ` : "")
   const title = () => ellipsize(chat.kind === "secret" ? `🔒 ${chat.title}` : chat.title, inner() - (time() ? time().length + 1 : 0))
   // A draft replaces the preview, except in the chat you're typing in.
   const draft = () => (chat.draft?.text.text && !selected() ? plainText(chat.draft.text).replace(/\s+/g, " ") : undefined)
   const room = () => inner() - (badge() ? badge().length + 1 : 0)
-  const preview = () => ellipsize(previewText(chat), room()) || " "
+  const fullPreview = createMemo(() => previewText(chat))
+  const preview = () => ellipsize(fullPreview(), room()) || " "
   return (
     <box
       flexDirection="row"

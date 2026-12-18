@@ -663,7 +663,7 @@ function App(props: AppProps) {
             }}
           />
           <Show when={!narrow()}>
-            <ResizeHandle onResize={(x) => resizeSidebar(x, false)} onDone={() => resizeSidebar(sidebarWidth())} />
+            <ResizeHandle onResize={(x) => resizeSidebar(x, false)} onDone={(x) => resizeSidebar(x)} />
           </Show>
         </Show>
         <Show when={!narrow() || chatOpen()}>
