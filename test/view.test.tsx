@@ -85,16 +85,18 @@ test("Alt+Shift+→ widens the chat list", async () => {
   expect(app.prefs.prefs.sidebarWidth).toBe(start + 2)
 })
 
-test("switching to bubbles and back from the header", async () => {
+test("the chat header leaves layout and wallpaper to Settings and shortcuts", async () => {
   const app = await renderApp()
   setup = app.setup
-  const at = locate(setup.captureCharFrame(), "Bubbles")
-  await setup.mockMouse.click(at.x, at.y)
-  await setup.waitForFrame((f) => f.includes("▗▄") && f.includes("Wallpaper"))
-  expect(app.saved.at(-1)?.messageLayout).toBe("bubbles")
-  const back = locate(setup.captureCharFrame(), "List")
-  await setup.mockMouse.click(back.x, back.y)
-  await setup.waitForFrame((f) => !f.includes("▗▄"))
+  const header = () => setup!.captureCharFrame().split("\n").slice(0, 3).join("\n")
+  expect(header()).toContain("Find")
+  expect(header()).not.toContain("Bubbles")
+  setup.mockInput.pressKey("l", { meta: true })
+  await setup.waitForFrame(f => f.includes("▗▄"))
+  expect(header()).not.toContain("▤ List")
+  expect(header()).not.toContain("Wallpaper")
+  setup.mockInput.pressKey("l", { meta: true })
+  await setup.waitForFrame(f => !f.includes("▗▄"))
 })
 
 test("bubbles: yours on the right, others on the left", async () => {

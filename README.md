@@ -45,8 +45,8 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Settings beside your account, or F2 | Change appearance, sidebar and media preferences |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
-| Alt+L, or click "Bubbles"/"List" | Switch message layout |
-| Alt+W, or click "Wallpaper" | Choose a wallpaper (bubbles) |
+| Alt+L or Settings → Message layout | Switch message layout |
+| Alt+W or Settings → Wallpaper | Choose a wallpaper (bubbles) |
 | Enter              | Send               |
 | Shift+Enter or Alt+Enter | New line (Shift+Enter needs a kitty-protocol terminal) |
 | ↑ (empty box)      | Edit your last message |

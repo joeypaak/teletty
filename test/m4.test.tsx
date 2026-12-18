@@ -110,7 +110,7 @@ test("Find switches scope without losing the query", async () => {
 test("poll actions are available from the keyboard in bubbles", async () => {
   await workshop()
   s.mockInput.pressKey("l", {meta:true})
-  await s.waitForFrame(f => f.includes("▤ List") && f.includes("Saturday"))
+  await s.waitForFrame(f => f.includes("▗▄") && f.includes("Saturday"))
   s.mockInput.pressArrow("up", {ctrl:true})
   s.mockInput.pressArrow("up", {ctrl:true})
   s.mockInput.pressKey("m", {meta:true})

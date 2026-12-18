@@ -37,7 +37,7 @@ test("Settings opens from the account row and changes chat and media display liv
   await esc()
   expect(app.ui.hasOverlay()).toBe(false)
   expect(s.captureCharFrame()).toContain("❤️  Sticker")
-  expect(s.captureCharFrame()).toContain("▤ List")
+  expect(s.captureCharFrame()).toContain("▗▄")
   expect(mergePrefs(prefsFromConfig(defaultConfig()), app.saved.at(-1))).toMatchObject({
     avatars: "off", images: "cards", messageLayout: "bubbles",
   })

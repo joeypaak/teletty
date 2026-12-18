@@ -63,7 +63,6 @@ export interface ChatViewProps {
   /** Narrow layout: the chat fills the screen and the header starts with "←" back to the list. */
   onBack?: () => void
   onToggleSidebar: () => void
-  onPickWallpaper: () => void
   /** Right-click on a message at screen cell (x, y). */
   onMessageMenu: (m: Message, x: number, y: number) => void
   /** Any click in the chat: the message box takes the keyboard back (e.g. from the search box). */
@@ -90,8 +89,8 @@ export function ChatView(props: ChatViewProps) {
   const bubbles = () => prefs.messageLayout === "bubbles"
   const wallpaper = () => (bubbles() ? props.wallpapers.find((w) => w.name === prefs.wallpaper) : undefined)
   const [area, setArea] = createSignal({ width: 0, height: 0 })
-  // Header = sidebar button (3) + avatar (5) + view buttons + padding; the title gets the rest.
-  const titleWidth = () => props.width - 3 - 3 - (props.avatars !== "off" ? 5 : 0) - (bubbles() ? 25 : 12) - 2
+  // Navigation (3), Find (6), two gaps and right padding, plus optional avatar and gap.
+  const titleWidth = () => Math.max(1, props.width - 12 - (props.avatars !== "off" ? 5 : 0))
 
   // --- Scrolling: page in older history at the top, mark what's visible as read.
   let scroll: ScrollBoxRenderable | undefined
@@ -238,15 +237,11 @@ export function ChatView(props: ChatViewProps) {
             </Show>
             <box flexDirection="column" flexGrow={1} minWidth={0}>
               <text fg={theme().text} wrapMode="none">
-                <b>{ellipsize(topic()?.name ?? c().title, Math.max(6, titleWidth() - 6))}</b>
+                <b>{ellipsize(topic()?.name ?? c().title, titleWidth())}</b>
               </text>
-              <text fg={theme().muted}>{topic() ? ellipsize(c().title, Math.max(6, titleWidth() - 6)) : chatSubtitle(c())}</text>
+              <text fg={theme().muted}>{topic() ? ellipsize(c().title, titleWidth()) : chatSubtitle(c())}</text>
             </box>
             <HeaderButton label="Find" onClick={() => props.onFind(false)} />
-            <HeaderButton label={bubbles() ? "▤ List" : "◔ Bubbles"} onClick={() => props.prefs.update({ messageLayout: bubbles() ? "list" : "bubbles" })} />
-            <Show when={bubbles() && props.width >= 50}>
-              <HeaderButton label="▦ Wallpaper" onClick={props.onPickWallpaper} />
-            </Show>
           </>
         )}
       </Show>

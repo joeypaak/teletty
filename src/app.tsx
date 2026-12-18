@@ -698,7 +698,6 @@ function App(props: AppProps) {
           keys={props.keys}
           avatars={avatars()}
           onToggleSidebar={toggleSidebar}
-          onPickWallpaper={pickWallpaper}
           images={inlineImages()}
           onOpenMedia={openMedia}
           onJump={(chatId, id) => void jumpTo(chatId, id)}
