@@ -1,21 +1,23 @@
 import { createSignal } from "solid-js"
 import type { AppStore } from "../state/store"
-import { theme } from "../theme"
+import { useTheme } from "./theme"
 
-export function Composer(props: { store: AppStore }) {
-  const { state, actions } = props.store
+/** Always-focused message input (no modes). Becomes a multi-line textarea in M2. */
+export function Composer(props: { store: AppStore; focused: boolean }) {
+  const theme = useTheme()
   const [value, setValue] = createSignal("")
-  const focused = () => state.focus === "composer"
 
   return (
-    <box border borderStyle="rounded" borderColor={focused() ? theme.borderFocused : theme.border} height={3}>
+    <box border borderStyle="rounded" borderColor={props.focused ? theme().borderFocused : theme().border} height={3} flexShrink={0}>
       <input
-        focused={focused()}
+        focused={props.focused}
         value={value()}
-        placeholder={focused() ? "Message…  (Enter to send, Esc to leave)" : "Press i or Tab to write"}
+        placeholder="Write a message…"
+        textColor={theme().text}
+        placeholderColor={theme().muted}
         onInput={setValue}
         onSubmit={(text) => {
-          void actions.send(text)
+          void props.store.actions.send(text)
           setValue("")
         }}
       />

@@ -1,0 +1,117 @@
+import type { AuthState, Chat, ChatId, ChatListRef, ConnectionState, Folder, Message, MessageId, TelegramEvent, User, UserId } from "../telegram/types"
+
+/** Telegram-derived state. Mutated only by `reduce`. */
+export interface TelegramState {
+  auth: AuthState
+  connection: ConnectionState
+  meId?: UserId
+  users: Record<UserId, User>
+  chats: Record<ChatId, Chat>
+  folders: Folder[]
+  /** Loaded history per chat, oldest first, no duplicates. */
+  messages: Record<ChatId, Message[]>
+  /** Errors not yet shown to the user. The UI drains these into toasts. */
+  errors: string[]
+}
+
+export const initialTelegramState = (): TelegramState => ({
+  auth: { kind: "loading" },
+  connection: "connecting",
+  users: {},
+  chats: {},
+  folders: [],
+  messages: {},
+  errors: [],
+})
+
+export const sameList = (a: ChatListRef, b: ChatListRef) =>
+  a.kind === b.kind && (a.kind !== "folder" || (b.kind === "folder" && a.id === b.id))
+
+/** Insert messages into a sorted, de-duplicated list. Replaces existing ids. */
+function mergeMessages(list: Message[], incoming: Message[]) {
+  for (const m of incoming) {
+    const i = list.findIndex((x) => x.id === m.id)
+    if (i >= 0) list[i] = m
+    else {
+      let at = list.length
+      while (at > 0 && list[at - 1]!.id > m.id) at--
+      list.splice(at, 0, m)
+    }
+  }
+}
+
+function replaceMessage(state: TelegramState, chatId: ChatId, id: MessageId, update: (m: Message) => Message | undefined) {
+  const list = state.messages[chatId]
+  const i = list?.findIndex((m) => m.id === id) ?? -1
+  if (list && i >= 0) {
+    const next = update(list[i]!)
+    if (next) list[i] = next
+    else list.splice(i, 1)
+  }
+  const chat = state.chats[chatId]
+  if (chat?.lastMessage?.id === id) chat.lastMessage = update(chat.lastMessage)
+}
+
+/**
+ * Apply one event. Written in mutable style: call it inside Solid's `produce`,
+ * or on a plain object in tests.
+ */
+export function reduce(state: TelegramState, event: TelegramEvent): void {
+  switch (event.type) {
+    case "auth":
+      state.auth = event.state
+      return
+    case "connection":
+      state.connection = event.state
+      return
+    case "me":
+      state.meId = event.userId
+      return
+    case "user":
+      state.users[event.user.id] = event.user
+      return
+    case "chat": {
+      const existing = state.chats[event.chat.id]
+      state.chats[event.chat.id] = existing ? { ...existing, ...event.chat } : event.chat
+      return
+    }
+    case "chatPatch": {
+      const chat = state.chats[event.chatId]
+      if (chat) Object.assign(chat, event.patch)
+      return
+    }
+    case "chatPosition": {
+      const chat = state.chats[event.chatId]
+      if (!chat) return
+      const rest = chat.positions.filter((p) => !sameList(p.list, event.position.list))
+      chat.positions = event.position.order === "0" ? rest : [...rest, event.position]
+      return
+    }
+    case "folders":
+      state.folders = event.folders
+      return
+    case "newMessage": {
+      const { message } = event
+      if (state.messages[message.chatId]) mergeMessages(state.messages[message.chatId]!, [message])
+      const chat = state.chats[message.chatId]
+      if (chat && (!chat.lastMessage || chat.lastMessage.id <= message.id)) chat.lastMessage = message
+      return
+    }
+    case "messageSent":
+      replaceMessage(state, event.message.chatId, event.oldId, () => undefined)
+      reduce(state, { type: "newMessage", message: event.message })
+      return
+    case "messageContent":
+      replaceMessage(state, event.chatId, event.messageId, (m) => ({ ...m, content: event.content }))
+      return
+    case "messagesDeleted":
+      for (const id of event.messageIds) replaceMessage(state, event.chatId, id, () => undefined)
+      return
+    case "history":
+      mergeMessages((state.messages[event.chatId] ??= []), event.messages)
+      return
+    case "error":
+      state.errors.push(event.message)
+      return
+  }
+}

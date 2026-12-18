@@ -1,0 +1,66 @@
+import { expect, test } from "bun:test"
+import { defaultConfig, parseConfig } from "../src/config/config"
+import { resolveBindings } from "../src/ui/keys"
+import { builtinThemes, resolveTheme } from "../src/ui/theme"
+
+test("empty config gives defaults", () => {
+  expect(parseConfig({})).toEqual({ config: defaultConfig(), warnings: [] })
+})
+
+test("valid settings are applied", () => {
+  const doc = Bun.TOML.parse(`
+theme = "mine"
+[layout]
+chat_list_width = 40
+[chat_list]
+archive = "hidden"
+[media]
+images = "cards"
+cache_limit_mb = 2048
+[keys]
+"chat.next" = ["ctrl+n", "alt+j"]
+"app.help" = "none"
+[themes.mine]
+base = "light"
+accent = "#ff0000"
+`)
+  const { config, warnings } = parseConfig(doc)
+  expect(warnings).toEqual([])
+  expect(config.layout.chatListWidth).toBe(40)
+  expect(config.chatList.archive).toBe("hidden")
+  expect(config.media).toEqual({ images: "cards", cacheLimitMb: 2048 })
+  expect(config.keys).toEqual({ "chat.next": ["ctrl+n", "alt+j"], "app.help": [] })
+  expect(config.themes.mine).toEqual({ base: "light", colors: { accent: "#ff0000" } })
+})
+
+test("bad values become warnings and keep defaults", () => {
+  const { config, warnings } = parseConfig({ layout: { chat_list_width: 5, foo: 1 }, chat_list: { archive: "gone" }, bogus: true })
+  expect(config.layout.chatListWidth).toBe(32)
+  expect(config.chatList.archive).toBe("collapsed")
+  expect(warnings).toHaveLength(4)
+})
+
+test("key overrides replace defaults; unknown commands warn", () => {
+  const { keys, warnings } = resolveBindings({ "chat.next": ["ctrl+n"], "nope.cmd": ["x"] })
+  expect(keys["chat.next"]).toEqual(["ctrl+n"])
+  expect(keys["chat.prev"]).toEqual(["alt+up", "ctrl+shift+tab"])
+  expect(warnings).toEqual(["config: keys.nope.cmd is not a known command"])
+})
+
+test("theme follows the terminal in auto mode", () => {
+  expect(resolveTheme({ theme: "auto", themes: {} }, "light").theme).toBe(builtinThemes.light)
+  expect(resolveTheme({ theme: "auto", themes: {} }, null).theme).toBe(builtinThemes.dark)
+})
+
+test("custom themes extend a built-in one", () => {
+  const { theme, warning } = resolveTheme({ theme: "mine", themes: { mine: { base: "light", colors: { accent: "#ff0000", nope: "#000000" } } } }, "dark")
+  expect(theme.accent).toBe("#ff0000")
+  expect(theme.bg).toBe(builtinThemes.light.bg)
+  expect(warning).toContain("nope")
+})
+
+test("missing theme falls back with a warning", () => {
+  const { theme, warning } = resolveTheme({ theme: "ghost", themes: {} }, "light")
+  expect(theme).toBe(builtinThemes.light)
+  expect(warning).toContain("ghost")
+})

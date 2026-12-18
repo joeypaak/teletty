@@ -1,0 +1,74 @@
+import { expect, test } from "bun:test"
+import { initialTelegramState, reduce } from "../src/state/reducer"
+import { chatsInList } from "../src/state/selectors"
+import type { Chat, Message } from "../src/telegram/types"
+
+const chat = (id: number, order: string, pinned = false): Chat => ({
+  id,
+  kind: "private",
+  title: `chat ${id}`,
+  unreadCount: 0,
+  lastReadInboxId: 0,
+  isForum: false,
+  positions: [{ list: { kind: "main" }, order, isPinned: pinned }],
+})
+
+const msg = (id: number, chatId = 1): Message => ({
+  id,
+  chatId,
+  sender: { kind: "user", id: 5 },
+  date: 0,
+  outgoing: false,
+  content: { kind: "text", text: { text: `m${id}`, entities: [] } },
+})
+
+test("chats sort by pinned, then order as int64 (not string)", () => {
+  const s = initialTelegramState()
+  reduce(s, { type: "chat", chat: chat(1, "9") })
+  reduce(s, { type: "chat", chat: chat(2, "10") })
+  reduce(s, { type: "chat", chat: chat(3, "1", true) })
+  expect(chatsInList(s, { kind: "main" }).map((c) => c.id)).toEqual([3, 2, 1])
+})
+
+test("position with order 0 removes the chat from that list only", () => {
+  const s = initialTelegramState()
+  reduce(s, { type: "chat", chat: chat(1, "5") })
+  reduce(s, { type: "chatPosition", chatId: 1, position: { list: { kind: "archive" }, order: "7", isPinned: false } })
+  reduce(s, { type: "chatPosition", chatId: 1, position: { list: { kind: "main" }, order: "0", isPinned: false } })
+  expect(chatsInList(s, { kind: "main" })).toHaveLength(0)
+  expect(chatsInList(s, { kind: "archive" }).map((c) => c.id)).toEqual([1])
+})
+
+test("history merges sorted and de-duplicated; new messages update last message", () => {
+  const s = initialTelegramState()
+  reduce(s, { type: "chat", chat: chat(1, "5") })
+  reduce(s, { type: "history", chatId: 1, messages: [msg(3), msg(4)] })
+  reduce(s, { type: "history", chatId: 1, messages: [msg(1), msg(3)] })
+  reduce(s, { type: "newMessage", message: msg(5) })
+  expect(s.messages[1]!.map((m) => m.id)).toEqual([1, 3, 4, 5])
+  expect(s.chats[1]!.lastMessage?.id).toBe(5)
+})
+
+test("messageSent replaces the temporary message", () => {
+  const s = initialTelegramState()
+  reduce(s, { type: "chat", chat: chat(1, "5") })
+  reduce(s, { type: "history", chatId: 1, messages: [msg(1)] })
+  reduce(s, { type: "newMessage", message: { ...msg(1_000_000), pending: true } })
+  reduce(s, { type: "messageSent", oldId: 1_000_000, message: msg(2) })
+  expect(s.messages[1]!.map((m) => m.id)).toEqual([1, 2])
+  expect(s.chats[1]!.lastMessage?.id).toBe(2)
+})
+
+test("deleting and editing messages", () => {
+  const s = initialTelegramState()
+  reduce(s, { type: "history", chatId: 1, messages: [msg(1), msg(2)] })
+  reduce(s, { type: "messageContent", chatId: 1, messageId: 2, content: { kind: "unsupported", label: "Photo" } })
+  reduce(s, { type: "messagesDeleted", chatId: 1, messageIds: [1] })
+  expect(s.messages[1]!.map((m) => [m.id, m.content.kind])).toEqual([[2, "unsupported"]])
+})
+
+test("messages for chats without loaded history aren't stored", () => {
+  const s = initialTelegramState()
+  reduce(s, { type: "newMessage", message: msg(1, 99) })
+  expect(s.messages[99]).toBeUndefined()
+})

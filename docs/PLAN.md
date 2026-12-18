@@ -71,14 +71,14 @@ Use official OpenTUI components and APIs wherever they exist: `box`, `text`/`spa
 
 | Topic | Decision |
 | --- | --- |
-| Tests (Q22) | UI tests use `testRender` with `DemoSource` and never touch the network. An opt-in suite runs real TDLib against Telegram's **test servers** with test accounts, locally and nightly in CI. Never automate a real account. |
+| Tests (Q22) | UI tests use `testRender` with `DemoService` and never touch the network. An opt-in suite runs real TDLib against Telegram's **test servers**. Never automate a real account. **Update (M0):** Telegram disabled the automatic `99966…` test numbers in 2026 ([tdlib/td#3083](https://github.com/tdlib/td/issues/3083)); a test-server account now needs a real phone number registered through an official mobile app. The suite therefore reuses a session logged in once with `bun start --test-dc`. Nightly CI for it is **open** until we decide how to provide that account and session (see open question in the M0 report). |
 | CI (Q40) | GitHub Actions: `bun check` and `bun test` on macOS and Linux for every push and PR. The test-server suite runs nightly. |
 | Versioning (Q40) | 0.x.y, Conventional Commits, `release-please` for the changelog and tags. |
 | Distribution (Q14) | npm (`bunx teletty`, platform TDLib picked automatically) first. Then GitHub Release archives (binary plus `libtdjson`) and a Homebrew tap, built by CI on tag. |
 
 ## 5. Milestones (Q39)
 
-- **M0 Foundations:** TDLib adapter with the event store, `DemoSource` on the same events, logging and TDLib log redirect, config (TOML), theme tokens, keymap, overlay and modal system, toasts, CI.
+- **M0 Foundations** (done, except the nightly test-server job)**:** TDLib adapter with the event store, `DemoSource` on the same events, logging and TDLib log redirect, config (TOML), theme tokens, keymap, overlay and modal system, toasts, CI.
 - **M1 Read:** QR and phone login, chat list with folder tabs and archive, chat view with infinite scroll, formatted text, read marking, adaptive layout with the divider.
 - **M2 Write:** composer, send, reply, edit, delete, forward, drafts, markdown, context menu, copying, search step (a). Daily-driver point; the repo goes public after this.
 - **M3 Media:** photos and albums in the terminal, files, video and GIFs, image viewer, download cache.

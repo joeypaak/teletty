@@ -1,0 +1,127 @@
+/**
+ * User settings from `~/.config/teletty/config.toml`.
+ * Unknown keys and bad values never stop startup: they become warnings shown as toasts.
+ */
+
+export type ArchiveMode = "collapsed" | "expanded" | "hidden"
+export type ImageMode = "inline" | "cards"
+
+export interface ThemeOverride {
+  /** Built-in theme to start from. */
+  base: "dark" | "light"
+  colors: Record<string, string>
+}
+
+export interface Config {
+  /** "auto" follows the terminal's background; otherwise a built-in or custom theme name. */
+  theme: string
+  themes: Record<string, ThemeOverride>
+  layout: { chatListWidth: number; narrowBreakpoint: number }
+  chatList: { archive: ArchiveMode }
+  media: { images: ImageMode; cacheLimitMb: number }
+  /** Command name → key(s). An empty list unbinds the command. */
+  keys: Record<string, string[]>
+}
+
+export const defaultConfig = (): Config => ({
+  theme: "auto",
+  themes: {},
+  layout: { chatListWidth: 32, narrowBreakpoint: 80 },
+  chatList: { archive: "collapsed" },
+  media: { images: "inline", cacheLimitMb: 1024 },
+  keys: {},
+})
+
+export interface LoadedConfig {
+  config: Config
+  warnings: string[]
+}
+
+type Table = Record<string, unknown>
+const isTable = (v: unknown): v is Table => typeof v === "object" && v !== null && !Array.isArray(v)
+const HEX = /^#[0-9a-fA-F]{6}$/
+
+/** Validate a parsed TOML document. Pure, so it's tested directly. */
+export function parseConfig(doc: unknown): LoadedConfig {
+  const config = defaultConfig()
+  const warnings: string[] = []
+  const warn = (path: string, problem: string) => warnings.push(`config: ${path} ${problem}`)
+  if (!isTable(doc)) return { config, warnings }
+
+  const int = (path: string, v: unknown, min: number, max: number, set: (n: number) => void) => {
+    if (v === undefined) return
+    if (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max) set(v)
+    else warn(path, `must be a whole number from ${min} to ${max}`)
+  }
+  const oneOf = <T extends string>(path: string, v: unknown, options: readonly T[], set: (s: T) => void) => {
+    if (v === undefined) return
+    if (typeof v === "string" && (options as readonly string[]).includes(v)) set(v as T)
+    else warn(path, `must be one of: ${options.join(", ")}`)
+  }
+  const section = (name: string, known: string[]): Table => {
+    const v = doc[name]
+    if (v === undefined) return {}
+    if (!isTable(v)) {
+      warn(name, "must be a table")
+      return {}
+    }
+    for (const k of Object.keys(v)) if (!known.includes(k)) warn(`${name}.${k}`, "is not a known setting")
+    return v
+  }
+
+  for (const k of Object.keys(doc)) {
+    if (!["theme", "themes", "layout", "chat_list", "media", "keys"].includes(k)) warn(k, "is not a known setting")
+  }
+
+  if (doc.theme !== undefined) {
+    if (typeof doc.theme === "string" && doc.theme) config.theme = doc.theme
+    else warn("theme", "must be a theme name")
+  }
+
+  const themes = section("themes", Object.keys(isTable(doc.themes) ? doc.themes : {}))
+  for (const [name, t] of Object.entries(themes)) {
+    if (!isTable(t)) {
+      warn(`themes.${name}`, "must be a table")
+      continue
+    }
+    const base = t.base === "light" ? "light" : "dark"
+    if (t.base !== undefined && t.base !== "dark" && t.base !== "light") warn(`themes.${name}.base`, "must be dark or light")
+    const colors: Record<string, string> = {}
+    for (const [k, v] of Object.entries(t)) {
+      if (k === "base") continue
+      if (typeof v === "string" && HEX.test(v)) colors[k] = v
+      else warn(`themes.${name}.${k}`, "must be a color like #1a2b3c")
+    }
+    config.themes[name] = { base, colors }
+  }
+
+  const layout = section("layout", ["chat_list_width", "narrow_breakpoint"])
+  int("layout.chat_list_width", layout.chat_list_width, 20, 80, (n) => (config.layout.chatListWidth = n))
+  int("layout.narrow_breakpoint", layout.narrow_breakpoint, 40, 300, (n) => (config.layout.narrowBreakpoint = n))
+
+  const chatList = section("chat_list", ["archive"])
+  oneOf("chat_list.archive", chatList.archive, ["collapsed", "expanded", "hidden"] as const, (s) => (config.chatList.archive = s))
+
+  const media = section("media", ["images", "cache_limit_mb"])
+  oneOf("media.images", media.images, ["inline", "cards"] as const, (s) => (config.media.images = s))
+  int("media.cache_limit_mb", media.cache_limit_mb, 0, 1024 * 1024, (n) => (config.media.cacheLimitMb = n))
+
+  const keys = section("keys", Object.keys(isTable(doc.keys) ? doc.keys : {}))
+  for (const [command, v] of Object.entries(keys)) {
+    if (typeof v === "string") config.keys[command] = v === "none" ? [] : [v]
+    else if (Array.isArray(v) && v.every((x) => typeof x === "string")) config.keys[command] = v
+    else warn(`keys.${command}`, 'must be a key like "ctrl+k", a list of keys, or "none"')
+  }
+
+  return { config, warnings }
+}
+
+export async function loadConfig(path: string): Promise<LoadedConfig> {
+  const file = Bun.file(path)
+  if (!(await file.exists())) return { config: defaultConfig(), warnings: [] }
+  try {
+    return parseConfig(Bun.TOML.parse(await file.text()))
+  } catch (e) {
+    return { config: defaultConfig(), warnings: [`config: ${path} is not valid TOML (${e instanceof Error ? e.message : e}); using defaults`] }
+  }
+}

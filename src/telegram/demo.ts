@@ -1,53 +1,103 @@
-import type { Chat, ChatSource, Message } from "./types"
+import type { Chat, ChatListRef, ChatId, Message, MessageId, TelegramEvent, TelegramService, User } from "./types"
 
-const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000)
+const ME = 1
+const now = () => Math.floor(Date.now() / 1000)
 
-/** Offline source with canned data. Used when no credentials are configured, and in tests. */
-export class DemoSource implements ChatSource {
-  readonly label = "demo"
+const users: User[] = [
+  { id: ME, firstName: "You", lastName: "" },
+  { id: 2, firstName: "Alice", lastName: "Morse", username: "alice" },
+  { id: 3, firstName: "Bob", lastName: "", username: "bob" },
+]
+
+function text(id: MessageId, chatId: ChatId, from: number, s: string, minutesAgo: number): Message {
+  return {
+    id,
+    chatId,
+    sender: { kind: "user", id: from },
+    date: now() - minutesAgo * 60,
+    outgoing: from === ME,
+    content: { kind: "text", text: { text: s, entities: [] } },
+  }
+}
+
+const main: ChatListRef = { kind: "main" }
+const archive: ChatListRef = { kind: "archive" }
+const personal: ChatListRef = { kind: "folder", id: 1 }
+
+function chat(id: ChatId, title: string, kind: Chat["kind"], order: number, lists: ChatListRef[], unreadCount = 0): Chat {
+  return {
+    id,
+    kind,
+    title,
+    unreadCount,
+    lastReadInboxId: 0,
+    isForum: false,
+    positions: lists.map((list) => ({ list, order: String(order), isPinned: false })),
+  }
+}
+
+/**
+ * Offline backend with canned data, for `--demo` and tests.
+ * Emits the same event stream a real backend would.
+ */
+export class DemoService implements TelegramService {
+  private emit: (event: TelegramEvent) => void = () => {}
   private nextId = 1000
-  private handlers = new Set<(message: Message) => void>()
-
-  private chats: Chat[] = [
-    { id: 1, title: "Saved Messages", unreadCount: 0 },
-    { id: 2, title: "Alice", unreadCount: 2 },
-    { id: 3, title: "teletty dev", unreadCount: 0 },
-  ]
-
-  private messages = new Map<number, Message[]>([
-    [1, [{ id: 1, chatId: 1, senderName: "You", text: "Note to self: name it teletty.", date: minutesAgo(90), outgoing: true }]],
+  private history = new Map<ChatId, Message[]>([
+    [10, [text(1, 10, ME, "Note to self: name it teletty.", 90)]],
     [
-      2,
+      11,
       [
-        { id: 2, chatId: 2, senderName: "Alice", text: "Is it true you're reading Telegram in a terminal now?", date: minutesAgo(12), outgoing: false },
-        { id: 3, chatId: 2, senderName: "Alice", text: "Very 1870s of you.", date: minutesAgo(11), outgoing: false },
+        text(2, 11, 2, "Is it true you're reading Telegram in a terminal now?", 12),
+        text(3, 11, 2, "Very 1870s of you.", 11),
       ],
     ],
-    [3, [{ id: 4, chatId: 3, senderName: "Bob", text: "OpenTUI + mtcute baseline is in.", date: minutesAgo(5), outgoing: false }]],
+    [12, [text(4, 12, 3, "TDLib baseline is in.", 5)]],
+    [13, [text(5, 13, 3, "Old news from the archive.", 60 * 24 * 30)]],
   ])
 
-  async connect() {}
+  private chats: Chat[] = [
+    chat(10, "Saved Messages", "private", 300, [main]),
+    chat(11, "Alice", "private", 200, [main, personal], 2),
+    chat(12, "teletty dev", "supergroup", 100, [main]),
+    chat(13, "Old Channel", "channel", 50, [archive]),
+  ]
 
-  async listChats() {
-    return this.chats.map((c) => ({ ...c, lastMessage: this.messages.get(c.id)?.at(-1)?.text }))
+  async start(emit: (event: TelegramEvent) => void) {
+    this.emit = emit
+    emit({ type: "auth", state: { kind: "ready" } })
+    emit({ type: "connection", state: "ready" })
+    for (const user of users) emit({ type: "user", user })
+    emit({ type: "me", userId: ME })
+    emit({ type: "folders", folders: [{ id: 1, title: "Personal" }] })
   }
 
-  async getHistory(chatId: number) {
-    return [...(this.messages.get(chatId) ?? [])]
+  // The demo account is always logged in.
+  async requestQrLogin() {}
+  async submitPhone() {}
+  async submitCode() {}
+  async submitPassword() {}
+  async register() {}
+
+  async loadChats() {
+    for (const c of this.chats) {
+      this.emit({ type: "chat", chat: { ...c, lastMessage: this.history.get(c.id)?.at(-1) } })
+    }
   }
 
-  async sendText(chatId: number, text: string) {
-    const message: Message = { id: this.nextId++, chatId, senderName: "You", text, date: new Date(), outgoing: true }
-    this.messages.set(chatId, [...(this.messages.get(chatId) ?? []), message])
-    return message
+  async getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number) {
+    const all = this.history.get(chatId) ?? []
+    const older = fromMessageId === 0 ? all : all.filter((m) => m.id < fromMessageId)
+    return older.slice(-limit)
   }
 
-  onMessage(handler: (message: Message) => void) {
-    this.handlers.add(handler)
-    return () => void this.handlers.delete(handler)
+  async sendText(chatId: ChatId, s: string) {
+    const message = text(this.nextId++, chatId, ME, s, 0)
+    this.history.set(chatId, [...(this.history.get(chatId) ?? []), message])
+    this.emit({ type: "newMessage", message })
   }
 
-  async close() {
-    this.handlers.clear()
-  }
+  async openChat() {}
+  async closeChat() {}
+  async close() {}
 }

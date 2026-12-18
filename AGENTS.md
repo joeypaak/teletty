@@ -1,25 +1,34 @@
 # teletty
 
-Telegram TUI client. Bun + OpenTUI (Solid bindings) + mtcute (MTProto user client).
+Telegram TUI client. Bun + OpenTUI (Solid bindings) + TDLib (via `tdl` and `prebuilt-tdlib`).
+Every product and technical decision is in `docs/PLAN.md`. Read it before changing behaviour, and update it when a decision changes.
 
 ## Layout
 
-- `src/index.tsx`: entry point. Picks a data source and renders `<App>`.
-- `src/app.tsx`: root layout and global keybindings.
-- `src/ui/*`: presentational components. They read from the store and never call Telegram directly.
-- `src/state/store.ts`: the single Solid store plus actions. All Telegram I/O goes through here.
-- `src/telegram/types.ts`: teletty's own `Chat`/`Message`/`ChatSource` types. UI and state depend only on these.
-- `src/telegram/mtcute.ts`: the real `ChatSource`. **The only file that may import `@mtcute/*`.**
-- `src/telegram/demo.ts`: offline `ChatSource` for `--demo` and tests.
-- `src/login.ts`: interactive login in the plain terminal. The TUI never prompts for credentials.
-- `src/config.ts`: env credentials (`TELETTY_API_ID`, `TELETTY_API_HASH`) and data paths.
+- `src/index.tsx`: entry point. Reads flags (`--demo`, `--debug`, `--test-dc`), config and credentials, then renders `<Root>`.
+- `src/app.tsx`: `Root` (keymap and theme providers) and `App` (layout, global commands).
+- `src/telegram/types.ts`: teletty's domain model, `TelegramEvent`s and the `TelegramService` interface. UI and state depend only on these.
+- `src/telegram/tdlib/`: the real backend. **The only place that may import `tdl`, `prebuilt-tdlib` or `tdlib-types`.** `map.ts` is the pure TDLib → domain translation; `service.ts` does the I/O.
+- `src/telegram/demo.ts`: offline backend for `--demo` and tests. It emits the same events as TDLib.
+- `src/state/reducer.ts`: `reduce(state, event)`, the only way Telegram state changes.
+- `src/state/store.ts`: the Solid store and actions. Actions call `TelegramService` and feed results back in as events.
+- `src/state/ui.ts`: UI-only state (overlay stack, toasts).
+- `src/state/selectors.ts`: derived data (chat ordering, display names, previews).
+- `src/ui/`: components. `theme.tsx` holds the color tokens, `keys.ts` the shortcut table, `overlay-host.tsx` the dialogs, `toast-host.tsx` the toasts.
+- `src/config/`: XDG paths, `config.toml` parsing, API credentials, keychain database key.
+- `src/log.ts`: file logger. Nothing may write to stdout/stderr while the UI runs.
 
 ## Conventions
 
-- Use Bun for everything: `bun <file>`, `bun test`, `bun check`, `bun install`, `bunx`. Bun loads `.env` automatically, so don't add dotenv.
-- Solid JSX is configured with `jsxImportSource: @opentui/solid`, and `bunfig.toml` preloads `@opentui/solid/preload`.
-- Intrinsic elements are OpenTUI renderables: `box`, `text`, `span`, `input`, `textarea`, `scrollbox`, `select`, etc. `span` takes colors via `style={{ fg }}`.
-- Take colors from `src/theme.ts`. Don't hardcode hex values in components.
-- Use the injected store. Don't keep module-level state.
-- Test with `testRender` from `@opentui/solid` and `DemoSource`. See `test/app.test.tsx`. Tests must not hit the network.
+- Bun for everything: `bun <file>`, `bun test`, `bun check`, `bun install`, `bunx`. Bun loads `.env`, so no dotenv.
+- Use official OpenTUI components and APIs first. Only build what OpenTUI lacks (the list is in docs/PLAN.md).
+- Solid JSX uses `jsxImportSource: @opentui/solid`; `bunfig.toml` preloads `@opentui/solid/preload`. `span` takes colors via `style={{ fg }}`.
+- Colors come from `useTheme()` tokens. Never hardcode colors in components.
+- Keyboard shortcuts are commands in `src/ui/keys.ts`, bound with `useBindings` from `@opentui/keymap/solid`. Don't use `useKeyboard` for app shortcuts.
+- Mouse first: anything clickable uses `onMouseDown`; every mouse action also needs a keyboard path.
+- No module-level mutable state. Pass stores and services in. (The one exception is TDLib's process-wide init flag in `tdlib/service.ts`.)
+- New TDLib updates: add a mapping in `tdlib/map.ts` with a test in `test/tdlib-map.test.ts`, an event in `types.ts`, and a case in `reducer.ts` with a test.
+- Tests: `test/helpers.tsx` `renderApp()` renders the app on `DemoService`. Default tests never touch the network. `test/integration/` is opt-in and only talks to Telegram's test servers. Never automate a real account.
+- API keys and sessions are secrets: never commit `.env`, never log them.
+- Commits follow Conventional Commits (`feat:`, `fix:`, `chore:`…).
 - Before finishing a change, run `bun check` and `bun test`.

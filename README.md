@@ -1,41 +1,72 @@
 # teletty
 
-Telegram in your terminal, built with [OpenTUI](https://opentui.com) (Solid) and [mtcute](https://mtcute.dev).
+Telegram in your terminal. Mouse-first, keyboard-complete, built with [OpenTUI](https://opentui.com) and [TDLib](https://core.telegram.org/tdlib).
 
-## Quick start
+> Early development: milestone M0 (foundations). Login arrives in M1. See [docs/PLAN.md](docs/PLAN.md).
+
+## Try it
 
 ```sh
 bun install
-bun run demo          # try the UI with offline demo data
+bun run demo          # the UI on offline demo data
 ```
 
-To use your real account:
-
-1. Create an app at <https://my.telegram.org/apps>.
-2. `cp .env.example .env` and fill in `TELETTY_API_ID` / `TELETTY_API_HASH`.
-3. `bun run login` and follow the prompts (phone, code, 2FA).
-4. `bun start`
-
-The session is stored at `~/.local/share/teletty/session` (or `$XDG_DATA_HOME/teletty`).
-It grants full access to your account, so keep it private.
+With API keys from <https://my.telegram.org/apps> in `.env` (see `.env.example`), `bun start` connects to Telegram.
 
 ## Keys
 
-| Key            | Action                        |
-| -------------- | ----------------------------- |
-| `j`/`k`, ↑/↓   | Move between chats            |
-| `i`, Tab, Enter| Write a message               |
-| Enter          | Send (in composer)            |
-| Esc, Tab       | Back to chat list             |
-| `q`, Ctrl+C    | Quit                          |
+| Key                | Action             |
+| ------------------ | ------------------ |
+| Alt+↑ / Alt+↓      | Previous/next chat |
+| Click              | Open a chat        |
+| Enter              | Send               |
+| F1                 | All shortcuts      |
+| Esc                | Close dialog       |
+| Ctrl+Q / Ctrl+C    | Quit               |
 
-## Scripts
+Override any of them in `~/.config/teletty/config.toml`:
 
-| Script              | What it does                          |
-| ------------------- | ------------------------------------- |
-| `bun start`         | Run teletty                           |
-| `bun run dev`       | Run with file watching                |
-| `bun run demo`      | Run with demo data, no network        |
-| `bun run login`     | Log in to Telegram once               |
-| `bun test`          | Run tests (renders headlessly)        |
-| `bun run typecheck` | Type-check                            |
+```toml
+theme = "auto"              # auto | dark | light | <custom>
+
+[layout]
+chat_list_width = 32
+
+[chat_list]
+archive = "collapsed"       # collapsed | expanded | hidden
+
+[media]
+images = "inline"           # inline | cards
+cache_limit_mb = 1024
+
+[keys]
+"chat.next" = ["alt+down", "ctrl+n"]
+"app.help" = "none"         # unbind
+
+[themes.mine]
+base = "dark"
+accent = "#ff79c6"
+```
+
+## Files
+
+| What            | Where                                  |
+| --------------- | -------------------------------------- |
+| Config          | `~/.config/teletty/config.toml`        |
+| Account data    | `~/.local/share/teletty/accounts/`     |
+| Logs            | `~/.local/state/teletty/`              |
+| Database key    | OS keychain, service `teletty`         |
+
+## Development
+
+| Script                       | What it does                                  |
+| ---------------------------- | --------------------------------------------- |
+| `bun start`                  | Run (`--debug`, `--test-dc`, `--demo`)        |
+| `bun run dev`                | Run with file watching                        |
+| `bun test`                   | Tests (headless, no network)                  |
+| `bun run test:integration`   | Real TDLib on Telegram's test servers         |
+| `bun run typecheck`          | Type-check                                    |
+
+## License
+
+MIT

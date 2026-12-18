@@ -1,20 +1,29 @@
 import { For } from "solid-js"
+import { displayName } from "../state/selectors"
 import type { AppStore } from "../state/store"
-import { theme } from "../theme"
+import type { Message } from "../telegram/types"
+import { useTheme } from "./theme"
 
-const time = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+const time = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+
+function body(m: Message): string {
+  const c = m.content
+  if (c.kind === "text") return c.text.text
+  return c.caption?.text ? `[${c.label}] ${c.caption.text}` : `[${c.label}]`
+}
 
 export function MessageView(props: { store: AppStore }) {
-  const state = props.store.state
-  const chat = () => state.chats.find((c) => c.id === state.selectedChatId)
-  const messages = () => (state.selectedChatId === undefined ? [] : (state.messages[state.selectedChatId] ?? []))
+  const theme = useTheme()
+  const { tg, view } = props.store
+  const chat = () => (view.selectedChatId === undefined ? undefined : tg.chats[view.selectedChatId])
+  const messages = () => (view.selectedChatId === undefined ? [] : (tg.messages[view.selectedChatId] ?? []))
 
   return (
     <scrollbox
       title={` ${chat()?.title ?? "No chat selected"} `}
       border
       borderStyle="rounded"
-      borderColor={theme.border}
+      borderColor={theme().border}
       flexGrow={1}
       stickyScroll
       stickyStart="bottom"
@@ -22,11 +31,11 @@ export function MessageView(props: { store: AppStore }) {
       <For each={messages()}>
         {(m) => (
           <box flexDirection="column" paddingLeft={1} paddingRight={1} marginBottom={1}>
-            <text fg={m.outgoing ? theme.outgoing : theme.accent}>
-              {m.senderName}
-              <span style={{ fg: theme.muted }}>{`  ${time(m.date)}`}</span>
+            <text fg={m.outgoing ? theme().outgoing : theme().accent}>
+              {displayName(tg, m.sender)}
+              <span style={{ fg: theme().muted }}>{`  ${time(m.date)}${m.pending ? " · sending…" : ""}`}</span>
             </text>
-            <text fg={theme.text}>{m.text}</text>
+            <text fg={theme().text}>{body(m)}</text>
           </box>
         )}
       </For>
