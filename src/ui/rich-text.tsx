@@ -1,0 +1,125 @@
+import { parseColor, StyledText, TextAttributes, type TextChunk, type TextRenderable } from "@opentui/core"
+import { createEffect, createMemo, For, Match, Switch } from "solid-js"
+import { spoilerMask, splitBlocks } from "../telegram/text"
+import type { FormattedText, TextEntity } from "../telegram/types"
+import { barBorder } from "./borders"
+import { useTheme, type Theme } from "./theme"
+
+const attr: Partial<Record<TextEntity["type"]["kind"], number>> = {
+  bold: TextAttributes.BOLD,
+  italic: TextAttributes.ITALIC,
+  underline: TextAttributes.UNDERLINE,
+  strikethrough: TextAttributes.STRIKETHROUGH,
+}
+
+/** The URL a link entity points to, if any. */
+function linkOf(type: TextEntity["type"], text: string): string | undefined {
+  switch (type.kind) {
+    case "textUrl":
+      return type.url
+    case "url":
+      return /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`
+    case "email":
+      return `mailto:${text}`
+    case "phone":
+      return `tel:${text.replace(/[^\d+]/g, "")}`
+    default:
+      return undefined
+  }
+}
+
+const linkish = new Set(["url", "textUrl", "email", "phone", "mention", "mentionName", "hashtag"])
+
+/**
+ * TDLib entities → styled chunks. Entities may nest and overlap, so the text is cut at
+ * every entity edge and each piece gets the combined style. Links become OSC 8 hyperlinks
+ * (Ctrl/Cmd-click in the terminal). Spoilers stay masked until `reveal`.
+ */
+export function toChunks(ft: FormattedText, theme: Theme, reveal = false): TextChunk[] {
+  const inline = ft.entities.filter((e) => e.type.kind !== "pre" && e.type.kind !== "blockquote" && e.length > 0)
+  const cuts = new Set([0, ft.text.length])
+  for (const e of inline) cuts.add(e.offset).add(Math.min(ft.text.length, e.offset + e.length))
+  const points = [...cuts].sort((a, b) => a - b)
+  const chunks: TextChunk[] = []
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i]!
+    const b = points[i + 1]!
+    let text = ft.text.slice(a, b)
+    const active = inline.filter((e) => e.offset <= a && e.offset + e.length >= b)
+    const chunk: TextChunk = { __isChunk: true, text }
+    let attributes = 0
+    for (const e of active) {
+      attributes |= attr[e.type.kind] ?? 0
+      if (e.type.kind === "code") chunk.fg = parseColor(theme.code)
+      if (linkish.has(e.type.kind)) {
+        chunk.fg = parseColor(theme.link)
+        const whole = ft.text.slice(e.offset, e.offset + e.length)
+        const url = linkOf(e.type, whole)
+        if (url) {
+          chunk.link = { url }
+          attributes |= TextAttributes.UNDERLINE
+        }
+      }
+    }
+    if (!reveal && active.some((e) => e.type.kind === "spoiler")) {
+      text = spoilerMask(text)
+      chunk.fg = parseColor(theme.spoiler)
+      delete chunk.link
+      attributes = 0
+    }
+    chunk.text = text
+    if (attributes) chunk.attributes = attributes
+    chunks.push(chunk)
+  }
+  return chunks
+}
+
+export const hasSpoilers = (ft: FormattedText) => ft.entities.some((e) => e.type.kind === "spoiler")
+
+function Paragraph(props: { text: FormattedText; reveal: boolean }) {
+  const theme = useTheme()
+  const content = createMemo(() => new StyledText(toChunks(props.text, theme(), props.reveal)))
+  // Solid's <text> takes children, not StyledText, so the styled content is set on the renderable.
+  let node: TextRenderable | undefined
+  createEffect(() => {
+    if (node) node.content = content()
+  })
+  return (
+    <text
+      ref={(el: TextRenderable) => {
+        node = el
+        el.content = content()
+      }}
+      fg={theme().text}
+      wrapMode="word"
+    />
+  )
+}
+
+/** A message's text: paragraphs, code blocks (own background) and quotes (accent bar). */
+export function RichText(props: { text: FormattedText; reveal?: boolean }) {
+  const theme = useTheme()
+  const blocks = createMemo(() => splitBlocks(props.text))
+  return (
+    <box flexDirection="column" flexShrink={1} minWidth={0}>
+      <For each={blocks()}>
+        {(block) => (
+          <Switch fallback={<Paragraph text={block.text} reveal={!!props.reveal} />}>
+            <Match when={block.kind === "pre"}>
+              <box backgroundColor={theme().codeBg} paddingLeft={1} paddingRight={1}>
+                <text fg={theme().code} wrapMode="char">
+                  {block.text.text}
+                </text>
+              </box>
+            </Match>
+            <Match when={block.kind === "quote"}>
+              <box border={["left"]} customBorderChars={barBorder} borderColor={theme().accent} paddingLeft={1}>
+                <Paragraph text={block.text} reveal={!!props.reveal} />
+              </box>
+            </Match>
+          </Switch>
+        )}
+      </For>
+    </box>
+  )
+}

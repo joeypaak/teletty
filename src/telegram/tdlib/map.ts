@@ -9,6 +9,7 @@ import type {
   ChatKind,
   ChatListRef,
   ChatPosition,
+  CodeDelivery,
   FileInfo,
   FormattedText,
   Message,
@@ -185,6 +186,21 @@ export function mapUser(u: Td.user): User {
   return { id: u.id, firstName: u.first_name, lastName: u.last_name, username: u.usernames?.active_usernames[0], photo: mapPhoto(u.profile_photo) }
 }
 
+export function mapCodeDelivery(t: Td.AuthenticationCodeType): CodeDelivery {
+  switch (t._) {
+    case "authenticationCodeTypeTelegramMessage":
+      return "app"
+    case "authenticationCodeTypeCall":
+    case "authenticationCodeTypeFlashCall":
+    case "authenticationCodeTypeMissedCall":
+      return "call"
+    case "authenticationCodeTypeFragment":
+      return "fragment"
+    default:
+      return "sms"
+  }
+}
+
 export function mapAuth(s: Td.AuthorizationState): AuthState {
   switch (s._) {
     case "authorizationStateWaitTdlibParameters":
@@ -194,7 +210,7 @@ export function mapAuth(s: Td.AuthorizationState): AuthState {
     case "authorizationStateWaitOtherDeviceConfirmation":
       return { kind: "waitQr", link: s.link }
     case "authorizationStateWaitCode":
-      return { kind: "waitCode", phone: s.code_info.phone_number }
+      return { kind: "waitCode", phone: s.code_info.phone_number, via: mapCodeDelivery(s.code_info.type) }
     case "authorizationStateWaitPassword":
       return { kind: "waitPassword", hint: s.password_hint }
     case "authorizationStateWaitRegistration":
@@ -252,6 +268,8 @@ export function translateUpdate(u: Td.Update): TelegramEvent[] {
       return u.positions.map((p) => ({ type: "chatPosition" as const, chatId: u.chat_id, position: mapPosition(p) }))
     case "updateChatFolders":
       return [{ type: "folders", folders: u.chat_folders.map((f) => ({ id: f.id, title: f.name.text.text })) }]
+    case "updateUnreadChatCount":
+      return [{ type: "unreadChats", list: mapChatList(u.chat_list), count: u.unread_count }]
     case "updateNewMessage":
       return [{ type: "newMessage", message: mapMessage(u.message) }]
     case "updateMessageSendSucceeded":

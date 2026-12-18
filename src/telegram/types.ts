@@ -101,7 +101,8 @@ export type AuthState =
   | { kind: "loading" }
   | { kind: "waitPhone" }
   | { kind: "waitQr"; link: string }
-  | { kind: "waitCode"; phone: string }
+  /** `via`: where Telegram sent the code. */
+  | { kind: "waitCode"; phone: string; via: CodeDelivery }
   | { kind: "waitPassword"; hint: string }
   | { kind: "waitRegistration" }
   /** A step teletty doesn't handle yet (email login, premium purchase). */
@@ -109,6 +110,8 @@ export type AuthState =
   | { kind: "ready" }
   | { kind: "loggingOut" }
   | { kind: "closed" }
+
+export type CodeDelivery = "app" | "sms" | "call" | "fragment"
 
 export type ConnectionState = "waitingForNetwork" | "connectingToProxy" | "connecting" | "updating" | "ready"
 
@@ -126,8 +129,13 @@ export type TelegramEvent =
   | { type: "messageSent"; oldId: MessageId; message: Message }
   | { type: "messageContent"; chatId: ChatId; messageId: MessageId; content: MessageContent }
   | { type: "messagesDeleted"; chatId: ChatId; messageIds: MessageId[] }
-  /** A page of history, oldest first. Produced by the store from `getHistory` results. */
-  | { type: "history"; chatId: ChatId; messages: Message[] }
+  /** A page of history, oldest first. Produced by the store from `getHistory` results.
+   *  `reachedStart`: there is nothing older to load. */
+  | { type: "history"; chatId: ChatId; messages: Message[]; reachedStart?: boolean }
+  /** Every chat of `list` has been loaded. Produced by the store from `loadChats`. */
+  | { type: "chatListEnd"; list: ChatListRef }
+  /** Number of chats with unread messages in `list` (folder and archive badges). */
+  | { type: "unreadChats"; list: ChatListRef; count: number }
   | { type: "file"; file: FileInfo }
   | { type: "error"; message: string }
 
@@ -137,12 +145,15 @@ export interface TelegramService {
   start(emit: (event: TelegramEvent) => void): Promise<void>
   /** Login steps. Each moves `auth` to its next state (docs/PLAN.md, Q8). */
   requestQrLogin(): Promise<void>
+  /** Leave a pending QR login so a phone number can be entered. Ends in `waitPhone`. */
+  cancelQrLogin(): Promise<void>
   submitPhone(phone: string): Promise<void>
   submitCode(code: string): Promise<void>
   submitPassword(password: string): Promise<void>
   register(firstName: string, lastName: string): Promise<void>
-  /** Ask the backend to load more chats of `list`; they arrive as `chat`/`chatPosition` events. */
-  loadChats(list: ChatListRef, limit: number): Promise<void>
+  /** Ask the backend to load more chats of `list`; they arrive as `chat`/`chatPosition` events.
+   *  Resolves to false once every chat in the list is loaded. */
+  loadChats(list: ChatListRef, limit: number): Promise<boolean>
   /** Messages older than `fromMessageId` (0 = newest), oldest first. */
   getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number): Promise<Message[]>
   sendText(chatId: ChatId, text: string): Promise<void>
@@ -150,6 +161,8 @@ export interface TelegramService {
   downloadFile(fileId: number): Promise<void>
   /** Tell the backend the chat is on screen (TDLib uses this for updates and read marking). */
   openChat(chatId: ChatId): Promise<void>
+  /** Messages the user has seen on screen. Marks them read (docs/PLAN.md, Q28). */
+  viewMessages(chatId: ChatId, messageIds: MessageId[]): Promise<void>
   closeChat(chatId: ChatId): Promise<void>
   close(): Promise<void>
 }

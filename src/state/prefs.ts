@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { createStore } from "solid-js/store"
-import type { Config, MessageLayout } from "../config/config"
+import type { ArchiveMode, Config, MessageLayout } from "../config/config"
 
 /**
  * Choices made inside the app (toggle the sidebar, drag its edge, switch to bubbles,
@@ -13,6 +13,8 @@ export interface Prefs {
   sidebarWidth: number
   messageLayout: MessageLayout
   wallpaper: string
+  /** The archive row at the top of the chat list. */
+  archive: ArchiveMode
 }
 
 export const SIDEBAR_MIN = 24
@@ -23,6 +25,7 @@ export const prefsFromConfig = (config: Config): Prefs => ({
   sidebarWidth: config.layout.chatListWidth,
   messageLayout: config.chat.layout,
   wallpaper: config.chat.wallpaper,
+  archive: config.chatList.archive,
 })
 
 /** Merge saved preferences over the config defaults, ignoring anything malformed. */
@@ -34,6 +37,7 @@ export function mergePrefs(defaults: Prefs, saved: unknown): Prefs {
   if (typeof s.sidebarWidth === "number" && s.sidebarWidth >= SIDEBAR_MIN && s.sidebarWidth <= SIDEBAR_MAX) p.sidebarWidth = Math.round(s.sidebarWidth)
   if (s.messageLayout === "list" || s.messageLayout === "bubbles") p.messageLayout = s.messageLayout
   if (typeof s.wallpaper === "string" && s.wallpaper) p.wallpaper = s.wallpaper
+  if (s.archive === "collapsed" || s.archive === "expanded" || s.archive === "hidden") p.archive = s.archive
   return p
 }
 

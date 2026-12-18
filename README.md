@@ -2,7 +2,7 @@
 
 Telegram in your terminal. Mouse-first, keyboard-complete, built with [OpenTUI](https://opentui.com) and [TDLib](https://core.telegram.org/tdlib).
 
-> Early development: milestone M0 (foundations). Login arrives in M1. See [docs/PLAN.md](docs/PLAN.md).
+> Early development: milestone M1 (reading). Writing beyond plain messages arrives in M2. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Try it
 
@@ -13,12 +13,24 @@ bun run demo          # the UI on offline demo data
 
 With API keys from <https://my.telegram.org/apps> in `.env` (see `.env.example`), `bun start` connects to Telegram.
 
+## Logging in
+
+teletty shows a QR code: on your phone open Telegram → Settings → Devices → Link Desktop Device and scan it. Prefer a phone number? Click "Log in with phone number", then enter the code Telegram sends you and, if you use one, your two-step verification password.
+
+`bun start --demo-login` walks through the login screens offline (code `12345`, password `demo`).
+
 ## Keys
 
 | Key                | Action             |
 | ------------------ | ------------------ |
 | Alt+↑ / Alt+↓      | Previous/next chat |
 | Click              | Open a chat        |
+| Click a folder tab, Ctrl+PgUp / Ctrl+PgDn | Switch folder |
+| Click "Archived chats", Alt+A | Open/close the archive |
+| Click + / −, Alt+Shift+A | Expand/collapse the archive row |
+| Esc, or click ←    | Back (archive, or the chat list in narrow windows) |
+| Scroll up          | Load older messages |
+| Click a message    | Reveal its spoilers |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
 | Alt+L, or click "Bubbles"/"List" | Switch message layout |
@@ -36,6 +48,7 @@ theme = "auto"              # auto | dark | light | <custom>
 [layout]
 chat_list_width = 34
 sidebar = true
+narrow_breakpoint = 80      # below this many columns: one screen at a time
 
 [chat]
 layout = "list"             # list | bubbles
@@ -58,7 +71,7 @@ base = "dark"
 accent = "#ff79c6"
 ```
 
-Choices you make inside the app (chat list width and visibility, layout, wallpaper) are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
+Choices you make inside the app (chat list width and visibility, layout, wallpaper, archive row) are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
 
 ## Wallpapers
 
@@ -83,7 +96,7 @@ In terminals that can draw images (kitty, Ghostty, WezTerm, iTerm2) chats show t
 
 | Script                       | What it does                                  |
 | ---------------------------- | --------------------------------------------- |
-| `bun start`                  | Run (`--debug`, `--test-dc`, `--demo`)        |
+| `bun start`                  | Run (`--debug`, `--test-dc`, `--demo`, `--demo-login`) |
 | `bun run dev`                | Run with file watching                        |
 | `bun test`                   | Tests (headless, no network)                  |
 | `bun run test:integration`   | Real TDLib on Telegram's test servers         |

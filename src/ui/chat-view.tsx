@@ -1,7 +1,8 @@
-import { createMemo, createSignal, Show } from "solid-js"
+import type { Renderable, ScrollBoxRenderable } from "@opentui/core"
+import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import type { PrefsStore } from "../state/prefs"
 import type { AppStore } from "../state/store"
-import type { Chat } from "../telegram/types"
+import type { Chat, ChatId, MessageId } from "../telegram/types"
 import { Avatar, type AvatarDisplay } from "./avatar"
 import { Composer } from "./composer"
 import { chatSubtitle, ellipsize } from "./format"
@@ -54,9 +55,16 @@ export interface ChatViewProps {
   focused: boolean
   keys: Record<CommandName, string[]>
   avatars: AvatarDisplay
+  /** The terminal window has focus. Read marking pauses while it doesn't (docs/PLAN.md, Q28). */
+  windowFocused: boolean
+  /** Narrow layout: the chat fills the screen and the header starts with "←" back to the list. */
+  onBack?: () => void
   onToggleSidebar: () => void
   onPickWallpaper: () => void
 }
+
+/** Rows from the top at which scrolling up starts loading older messages. */
+const LOAD_OLDER_AT = 3
 
 /** Right pane: header with view controls, messages (list or bubbles), composer and key hints. */
 export function ChatView(props: ChatViewProps) {
@@ -71,6 +79,61 @@ export function ChatView(props: ChatViewProps) {
   // Header = sidebar button (3) + avatar (5) + view buttons + padding; the title gets the rest.
   const titleWidth = () => props.width - 3 - 3 - (props.avatars !== "off" ? 5 : 0) - (bubbles() ? 25 : 12) - 2
 
+  // --- Scrolling: page in older history at the top, mark what's visible as read.
+  let scroll: ScrollBoxRenderable | undefined
+  const nodes = new Map<MessageId, Renderable>()
+  const register = (id: MessageId, node: Renderable | undefined) => (node ? nodes.set(id, node) : nodes.delete(id))
+
+  /** Message ids on screen, top to bottom. */
+  const onScreen = (): MessageId[] => {
+    if (!scroll) return []
+    const top = scroll.viewport.screenY
+    const bottom = top + scroll.viewport.height
+    return [...nodes]
+      .filter(([, n]) => !n.isDestroyed && n.screenY < bottom && n.screenY + n.height > top)
+      .sort((a, b) => a[1].screenY - b[1].screenY)
+      .map(([id]) => id)
+  }
+
+  const loadOlder = async (chatId: ChatId) => {
+    if (!scroll || actions.isLoadingOlder(chatId)) return
+    // Keep the top visible message where it is while older ones are added above it.
+    const first = onScreen()[0]
+    const node = first === undefined ? undefined : nodes.get(first)
+    const release = node ? scroll.anchor(node) : undefined
+    await actions.loadOlder(chatId)
+    scroll?.afterLayout(() => {
+      release?.()
+      check() // still at the top (short pages)? keep going
+    })
+  }
+
+  function check() {
+    const chatId = view.selectedChatId
+    if (!scroll || chatId === undefined || scroll.isDestroyed) return
+    if (props.windowFocused) actions.markViewed(chatId, onScreen())
+    if (scroll.scrollTop <= LOAD_OLDER_AT && !tg.historyStart[chatId]) void loadOlder(chatId)
+  }
+
+  const attach = (el: ScrollBoxRenderable) => {
+    scroll = el
+    el.verticalScrollBar.on("change", check)
+    onCleanup(() => el.verticalScrollBar.off("change", check))
+  }
+
+  // Opening another chat starts at the newest message.
+  createEffect(
+    on(
+      () => view.selectedChatId,
+      () => scroll?.scrollTo(Infinity),
+      { defer: true },
+    ),
+  )
+  // New messages, another chat, or the window coming back into focus: look again once laid out.
+  createEffect(
+    on([() => messages().length, () => view.selectedChatId, () => props.windowFocused], () => scroll?.afterLayout(check)),
+  )
+
   const hints = () => {
     const k = (c: CommandName) => props.keys[c][0] && formatKey(props.keys[c][0])
     return [
@@ -84,8 +147,15 @@ export function ChatView(props: ChatViewProps) {
 
   const header = (c?: Chat) => (
     <box flexShrink={0} height={3} flexDirection="row" alignItems="flex-end" paddingRight={1} gap={1}>
-      {/* Chevron points where the panel will go: "<" collapses it, ">" brings it back. */}
-      <HeaderButton label={prefs.sidebarVisible ? "<" : ">"} onClick={props.onToggleSidebar} />
+      <Show
+        when={props.onBack}
+        fallback={
+          // Chevron points where the panel will go: "<" collapses it, ">" brings it back.
+          <HeaderButton label={prefs.sidebarVisible ? "<" : ">"} onClick={props.onToggleSidebar} />
+        }
+      >
+        {(back: () => () => void) => <HeaderButton label="←" onClick={back()} />}
+      </Show>
       <Show when={c}>
         {(c: () => Chat) => (
           <>
@@ -135,6 +205,7 @@ export function ChatView(props: ChatViewProps) {
             >
               <Show when={wallpaper()}>{(wp: () => Wallpaper) => <WallpaperLayer wallpaper={wp()} width={props.width} height={area().height} />}</Show>
               <scrollbox
+                ref={attach}
                 flexGrow={1}
                 zIndex={1}
                 stickyScroll
@@ -144,8 +215,8 @@ export function ChatView(props: ChatViewProps) {
                 scrollbarOptions={{ visible: false }}
                 contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
               >
-                <Show when={bubbles()} fallback={<MessageList tg={tg} messages={messages()} />}>
-                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={props.width - 4} />
+                <Show when={bubbles()} fallback={<MessageList tg={tg} messages={messages()} register={register} />}>
+                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={props.width - 4} register={register} />
                 </Show>
               </scrollbox>
             </box>

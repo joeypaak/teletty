@@ -19,8 +19,14 @@ export const commandSpecs = {
   "sidebar.narrower": { title: "Narrower chat list", group: "View", keys: ["alt+shift+left"] },
   "view.layout": { title: "Switch list / bubbles", group: "View", keys: ["alt+l"] },
   "view.wallpaper": { title: "Choose wallpaper", group: "View", keys: ["alt+w"] },
+  "chats.archiveRow": { title: "Collapse/expand the archive row", group: "View", keys: ["alt+shift+a"] },
   "chat.next": { title: "Next chat", group: "Chats", keys: ["alt+down", "ctrl+tab"] },
   "chat.prev": { title: "Previous chat", group: "Chats", keys: ["alt+up", "ctrl+shift+tab"] },
+  "chat.open": { title: "Open the chat (narrow window)", group: "Chats", keys: ["return"] },
+  "chat.back": { title: "Back", group: "Chats", keys: ["escape"] },
+  "folder.next": { title: "Next folder", group: "Chats", keys: ["ctrl+pagedown"] },
+  "folder.prev": { title: "Previous folder", group: "Chats", keys: ["ctrl+pageup"] },
+  "chats.archive": { title: "Open/close archived chats", group: "Chats", keys: ["alt+a"] },
 } satisfies Record<string, CommandSpec>
 
 export type CommandName = keyof typeof commandSpecs
@@ -44,7 +50,18 @@ export function resolveBindings(overrides: Record<string, string[]>): ResolvedBi
 export function bindingsFor(keys: Record<CommandName, string[]>, names: readonly CommandName[]) {
   return names.flatMap((cmd) => keys[cmd].map((key) => ({ key, cmd })))
 }
-const keyNames: Record<string, string> = { up: "↑", down: "↓", left: "←", right: "→", escape: "Esc", return: "Enter", tab: "Tab", space: "Space" }
+const keyNames: Record<string, string> = {
+  up: "↑",
+  down: "↓",
+  left: "←",
+  right: "→",
+  escape: "Esc",
+  return: "Enter",
+  tab: "Tab",
+  space: "Space",
+  pageup: "PgUp",
+  pagedown: "PgDn",
+}
 
 /** "alt+down" → "Alt+↓" for display. */
 export function formatKey(key: string): string {

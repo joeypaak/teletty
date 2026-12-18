@@ -1,4 +1,5 @@
 import type { Chat, ChatListRef } from "../telegram/types"
+import { plainText } from "../telegram/text"
 import { sameList, type TelegramState } from "./reducer"
 
 /** Chats in `list`, in Telegram's order (pinned first, then by order, descending). */
@@ -23,6 +24,6 @@ export function displayName(state: TelegramState, sender: { kind: "user" | "chat
 export function previewText(chat: Chat): string {
   const c = chat.lastMessage?.content
   if (!c) return ""
-  const s = c.kind === "text" ? c.text.text : c.caption?.text ? `${c.label}, ${c.caption.text}` : c.label
+  const s = c.kind === "text" ? plainText(c.text) : c.caption?.text ? `${c.label}, ${plainText(c.caption)}` : c.label
   return s.replace(/\s+/g, " ")
 }

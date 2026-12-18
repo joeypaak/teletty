@@ -41,6 +41,7 @@ const prefs = createPrefsStore(loadPrefs(paths.preferencesFile, prefsFromConfig(
 
 async function createTelegram(): Promise<TelegramService> {
   const creds = readCredentials()
+  if (args.has("--demo-login")) return new DemoService({ loggedOut: true, password: "demo" })
   if (args.has("--demo")) return new DemoService()
   if (!creds) {
     warnings.push("No Telegram API keys found (see .env.example), so this is demo data.")

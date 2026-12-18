@@ -42,12 +42,13 @@ test("user wallpapers load from a folder of .txt files", () => {
 })
 
 test("saved preferences override config defaults but ignore junk", () => {
-  const defaults = { sidebarVisible: true, sidebarWidth: 34, messageLayout: "list" as const, wallpaper: "doodles" }
+  const defaults = { sidebarVisible: true, sidebarWidth: 34, messageLayout: "list" as const, wallpaper: "doodles", archive: "collapsed" as const }
   expect(mergePrefs(defaults, { sidebarVisible: false, sidebarWidth: 50, messageLayout: "bubbles", wallpaper: "cat" })).toEqual({
     sidebarVisible: false,
     sidebarWidth: 50,
     messageLayout: "bubbles",
     wallpaper: "cat",
+    archive: "collapsed",
   })
   expect(mergePrefs(defaults, { sidebarWidth: 3, messageLayout: "cards", wallpaper: 7 })).toEqual(defaults)
   expect(mergePrefs(defaults, "garbage")).toEqual(defaults)

@@ -24,7 +24,7 @@ Out of v1: desktop notifications, typing and online status, voice messages and s
 | Engine (Q3) | **TDLib** via `tdl` + `prebuilt-tdlib`. TDLib owns sync, the local database, the chat-list order, unread counts and files. Replaces mtcute. |
 | Architecture (Q24) | TDLib updates → teletty's own domain events → the store. The UI never talks to TDLib. `DemoSource` emits the same events for `--demo` and tests. |
 | API keys (Q7, Q42) | teletty ships its own keys, overridable with `TELETTY_API_ID` / `TELETTY_API_HASH`. Keys are never committed. Release builds get them from CI secrets at build time. **Before going public, swap to keys registered on the secondary Telegram account.** Development uses `.env`. |
-| Login (Q8) | Inside the TUI. QR login by default (`@opentui/qrcode`), with phone, code and 2FA as the fallback. `src/login.ts` goes away. |
+| Login (Q8) | Inside the TUI. QR login by default (`@opentui/qrcode`), with phone, code and 2FA as the fallback. `src/login.ts` goes away. **M1 finding:** TDLib refuses a phone number while a QR login is pending, and a restarted client resumes the QR login from its database. Switching to phone therefore calls `logOut` (before login it only discards the unfinished login), waits for `closed`, and starts a new client, which comes back at the phone step. Verified on the test servers. |
 | Accounts (Q9) | One account in v1, with data stored per account so more can be added later. |
 | Database encryption (Q15) | Random key kept in the macOS Keychain or Linux Secret Service (`Bun.secrets`). If neither is available, store unencrypted and warn. |
 | Storage (Q16) | Message database on. Media cache capped at 1 GB with least-recently-used cleanup, adjustable. |
@@ -39,12 +39,13 @@ Out of v1: desktop notifications, typing and online status, voice messages and s
 | Topic | Decision |
 | --- | --- |
 | Input model (Q5, Q11) | Mouse first, keyboard complete. No vim modes. Telegram Desktop-style keys (Ctrl+K search, Alt+↑/↓ chats, ↑ edits your last message, Esc cancels or closes, Ctrl+↑/↓ select a message). All keys live in one table (`@opentui/keymap`) and can be overridden in TOML. A vim preset is possible later. |
-| Layout (Q6, Q23) | Adaptive. 80 columns or more: chat list (~32 columns, resizable with a draggable divider) beside the chat. Under 80: one screen at a time. |
+| Layout (Q6, Q23) | Adaptive. 80 columns or more (`layout.narrow_breakpoint`): chat list (~34 columns, resizable with a draggable divider) beside the chat. Under 80: one screen at a time; clicking a chat or Enter opens it, `←`/Esc returns. |
 | Chat list panel | Can be hidden (`<` / `>` button at the top of the chat, or Alt+S) and resized by dragging its edge (or Alt+Shift+←/→). Width 24 to 80 columns, never leaving the chat under 40. Remembered in `preferences.json`. |
 | Message layouts | Two layouts, switchable in the chat header or with Alt+L: **list** (all left-aligned with accent bars) and **bubbles** (yours on the right, half-block rounded corners, names only in groups). |
 | Wallpapers | Bubbles can show faint ASCII art behind the messages. teletty ships original patterns; users add `.txt` art in `~/.config/teletty/wallpapers/`, e.g. made from their own photos with ascii-magic.com (whose output belongs to its creator). We don't bundle third-party art. |
 | Profile pictures | Pulled forward from M3. Real photos via OpenTUI `<image>` when the terminal supports kitty graphics or sixel (not in tmux), showing TDLib's inline minithumbnail while the small photo downloads. Otherwise Telegram-style colored initials. `chat.avatars` = auto/photos/initials/off. |
-| Folders (Q18, Q38) | Our own tab bar above the chat list: tabs sized to their names, unread badges, scrolls sideways. Archive is a row at the top of the list that can be collapsed or hidden. |
+| Folders (Q18, Q38) | Our own tab bar above the chat list: tabs sized to their names, unread badges (chats with unread messages, from `updateUnreadChatCount`), scrolls sideways. Ctrl+PgUp/PgDn cycle. Archive is a row at the top of the list that can be collapsed or hidden (`chat_list.archive`, "+"/"−" or Alt+Shift+A, remembered in preferences.json); clicking it or Alt+A shows the archived chats with "← Archived chats" and Esc to return. |
+| Back navigation | Every "back" is `←` (clickable) plus Esc: narrow chat → list, archive → all chats, later topic → topic list. `<`/`>` stay reserved for the chat list panel. |
 | Topics (Q21) | Opening a topic group shows its topic list in the chat pane. A back arrow returns to it. |
 | Message actions (Q10) | Right-click context menu, plus keyboard shortcuts on the selected message. No hover buttons. |
 | Composer (Q25) | `<textarea>` growing to about 8 lines. Enter sends, Shift+Enter adds a line (kitty keyboard protocol), Alt+Enter is the fallback. Paste supported. Drafts sync to Telegram. |
@@ -86,7 +87,7 @@ Use official OpenTUI components and APIs wherever they exist: `box`, `text`/`spa
 ## 5. Milestones (Q39)
 
 - **M0 Foundations** (done, except the nightly test-server job)**:** TDLib adapter with the event store, `DemoSource` on the same events, logging and TDLib log redirect, config (TOML), theme tokens, keymap, overlay and modal system, toasts, CI.
-- **M1 Read:** QR and phone login, chat list with folder tabs and archive, chat view with infinite scroll, formatted text, read marking, adaptive layout with the divider.
+- **M1 Read** (done)**:** QR and phone login, chat list with folder tabs and archive, chat view with infinite scroll, formatted text, read marking, adaptive layout with the divider. Left for later: trimming long histories to a ~150-row window (Q36), opening chats at the first unread message, code-block syntax highlighting, a keyboard way to reveal spoilers (comes with message selection in M2).
 - **M2 Write:** composer, send, reply, edit, delete, forward, drafts, markdown, context menu, copying, search step (a). Daily-driver point; the repo goes public after this.
 - **M3 Media:** photos and albums in the terminal, files, video and GIFs, image viewer, download cache.
 - **M4 Rich:** reactions, polls, bot buttons, topic groups, search steps (b) and (c).

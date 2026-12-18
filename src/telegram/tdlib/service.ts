@@ -47,6 +47,7 @@ const isNotFound = (e: unknown) => e instanceof tdl.TDLibError && e.code === 404
 
 export class TdlibService implements TelegramService {
   private client?: tdl.Client
+  private emit: (event: TelegramEvent) => void = () => {}
 
   constructor(
     private opts: TdlibOptions,
@@ -59,7 +60,16 @@ export class TdlibService implements TelegramService {
   }
 
   async start(emit: (event: TelegramEvent) => void) {
+    this.emit = emit
     initTdlib(this.opts)
+    this.client = this.createClient()
+  }
+
+  /** A client on the account's database. Events from a client that has been replaced are dropped. */
+  private createClient(): tdl.Client {
+    const emit = (e: TelegramEvent) => {
+      if (client === this.client) this.emit(e)
+    }
     const client = tdl.createClient({
       apiId: this.opts.apiId,
       apiHash: this.opts.apiHash,
@@ -78,7 +88,6 @@ export class TdlibService implements TelegramService {
         application_version: this.opts.appVersion,
       },
     })
-    this.client = client
     client.on("error", (e) => {
       this.log.error("tdlib client error", e)
       emit({ type: "error", message: e.message })
@@ -89,6 +98,7 @@ export class TdlibService implements TelegramService {
         if (event.type === "auth" && event.state.kind === "ready") void this.announceMe(emit)
       }
     })
+    return client
   }
 
   private async announceMe(emit: (event: TelegramEvent) => void) {
@@ -103,6 +113,29 @@ export class TdlibService implements TelegramService {
 
   async requestQrLogin() {
     await this.td.invoke({ _: "requestQrCodeAuthentication", other_user_ids: [] })
+  }
+
+  /**
+   * TDLib refuses a phone number while a QR login is pending (AuthManager::set_phone_number),
+   * and a restarted client resumes the QR login from its database. Before login, `logOut`
+   * only discards that unfinished login, so log out and start a fresh client: it comes back
+   * in waitPhone.
+   */
+  async cancelQrLogin() {
+    const old = this.client
+    this.client = undefined
+    this.emit({ type: "auth", state: { kind: "loading" } })
+    if (old && !old.isClosed()) {
+      // The new client must not open the database until the old one has finished logging out.
+      const closed = new Promise<void>((resolve) => {
+        old.on("update", (u) => {
+          if (u._ === "updateAuthorizationState" && u.authorization_state._ === "authorizationStateClosed") resolve()
+        })
+      })
+      await old.invoke({ _: "logOut" }).catch((e) => this.log.warn("logOut before phone login failed", e))
+      await closed
+    }
+    this.client = this.createClient()
   }
 
   async submitPhone(phone: string) {
@@ -124,8 +157,10 @@ export class TdlibService implements TelegramService {
   async loadChats(list: ChatListRef, limit: number) {
     try {
       await this.td.invoke({ _: "loadChats", chat_list: toTdChatList(list), limit })
+      return true
     } catch (e) {
-      if (!isNotFound(e)) throw e // 404 = every chat in this list is already loaded
+      if (isNotFound(e)) return false // 404 = every chat in this list is already loaded
+      throw e
     }
   }
 
@@ -158,6 +193,10 @@ export class TdlibService implements TelegramService {
 
   async openChat(chatId: ChatId) {
     await this.td.invoke({ _: "openChat", chat_id: chatId })
+  }
+
+  async viewMessages(chatId: ChatId, messageIds: MessageId[]) {
+    await this.td.invoke({ _: "viewMessages", chat_id: chatId, message_ids: messageIds, source: { _: "messageSourceChatHistory" }, force_read: true })
   }
 
   async closeChat(chatId: ChatId) {

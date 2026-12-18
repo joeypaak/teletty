@@ -5,18 +5,21 @@ import { nullLogger } from "../src/log"
 import { createPrefsStore, prefsFromConfig, type Prefs } from "../src/state/prefs"
 import { createAppStore } from "../src/state/store"
 import { createUiStore } from "../src/state/ui"
-import { DemoService } from "../src/telegram/demo"
+import { DemoService, type DemoOptions } from "../src/telegram/demo"
 import { resolveBindings } from "../src/ui/keys"
 import { builtinWallpapers } from "../src/ui/wallpapers"
 
 export type Setup = Awaited<ReturnType<typeof testRender>>
 
 /** Render the whole app on demo data. Timers for toasts are captured, not run. */
-export async function renderApp(opts: { config?: Config; prefs?: Partial<Prefs>; warnings?: string[]; width?: number; height?: number } = {}) {
+export async function renderApp(
+  opts: { config?: Config; prefs?: Partial<Prefs>; warnings?: string[]; width?: number; height?: number; demo?: DemoOptions } = {},
+) {
   const config = opts.config ?? defaultConfig()
   const saved: Prefs[] = []
   const prefs = createPrefsStore({ ...prefsFromConfig(config), ...opts.prefs }, (p) => saved.push(p))
-  const store = createAppStore(new DemoService(), nullLogger)
+  const demo = new DemoService(opts.demo)
+  const store = createAppStore(demo, nullLogger)
   const timers: (() => void)[] = []
   const ui = createUiStore({ setTimer: (fn) => timers.push(fn) })
   const quit = { called: 0 }
@@ -36,8 +39,9 @@ export async function renderApp(opts: { config?: Config; prefs?: Partial<Prefs>;
     ),
     { width: opts.width ?? 100, height: opts.height ?? 30 },
   )
-  await setup.waitForFrame((f) => f.includes("Note to self"))
-  return { store, ui, prefs, saved, setup, timers, quit }
+  // Logged out: wait for the login screen instead of the chats.
+  await setup.waitForFrame((f) => (opts.demo?.loggedOut ? f.includes("Telegram in your terminal") : f.includes("Note to self")))
+  return { store, ui, prefs, saved, setup, timers, quit, demo }
 }
 
 /** Find the cell position of the first occurrence of `needle` in the frame. */

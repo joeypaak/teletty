@@ -64,3 +64,14 @@ test("chat photos and file updates", () => {
   ])
   expect(translateUpdate({ _: "updateFile", file: file(9, false) } as unknown as Td.Update)).toEqual([{ type: "file", file: { id: 9, done: false } }])
 })
+
+test("unread chat counts and where the login code went", () => {
+  expect(translateUpdate({ _: "updateUnreadChatCount", chat_list: { _: "chatListFolder", chat_folder_id: 2 }, total_count: 9, unread_count: 3, unread_unmuted_count: 1, marked_as_unread_count: 0, marked_as_unread_unmuted_count: 0 } as unknown as Td.Update)).toEqual([
+    { type: "unreadChats", list: { kind: "folder", id: 2 }, count: 3 },
+  ])
+  const waitCode = (type: string) =>
+    translateUpdate({ _: "updateAuthorizationState", authorization_state: { _: "authorizationStateWaitCode", code_info: { _: "authenticationCodeInfo", phone_number: "+15550001", type: { _: type, length: 5 }, timeout: 60 } } } as unknown as Td.Update)
+  expect(waitCode("authenticationCodeTypeTelegramMessage")).toEqual([{ type: "auth", state: { kind: "waitCode", phone: "+15550001", via: "app" } }])
+  expect((waitCode("authenticationCodeTypeSms")[0] as { state: { via: string } }).state.via).toBe("sms")
+  expect((waitCode("authenticationCodeTypeFlashCall")[0] as { state: { via: string } }).state.via).toBe("call")
+})

@@ -43,6 +43,16 @@ export interface Theme {
   /** Text and hover state for clickable header buttons. */
   button: ColorInput
   buttonHover: ColorInput
+  /** Links, mentions and hashtags in messages. */
+  link: ColorInput
+  /** Inline code and code blocks. */
+  code: ColorInput
+  codeBg: ColorInput
+  /** Hidden spoiler text. */
+  spoiler: ColorInput
+  /** The login QR code: always dark on light so phones can read it. */
+  qrDark: ColorInput
+  qrLight: ColorInput
   info: ColorInput
   success: ColorInput
   warning: ColorInput
@@ -77,6 +87,12 @@ export const builtinThemes: Record<"dark" | "light", Theme> = {
     wallpaper: "#22344A",
     button: "#7D8E9F",
     buttonHover: "#1F2B38",
+    link: "#6AB3F3",
+    code: "#E5A84D",
+    codeBg: "#17212B",
+    spoiler: "#56677A",
+    qrDark: "#000000",
+    qrLight: "#FFFFFF",
     info: "#6AB3F3",
     success: "#4FAE4E",
     warning: "#E5A84D",
@@ -107,6 +123,12 @@ export const builtinThemes: Record<"dark" | "light", Theme> = {
     wallpaper: "#C5D3E0",
     button: "#6B7785",
     buttonHover: "#E7EBEF",
+    link: "#2A86DB",
+    code: "#B4532A",
+    codeBg: "#F1F3F5",
+    spoiler: "#A0AAB4",
+    qrDark: "#000000",
+    qrLight: "#FFFFFF",
     info: "#2A86DB",
     success: "#2E8B57",
     warning: "#B7791F",

@@ -11,6 +11,12 @@ export interface TelegramState {
   /** Loaded history per chat, oldest first, no duplicates. */
   messages: Record<ChatId, Message[]>
   files: Record<number, FileInfo>
+  /** Chats whose history is loaded back to the first message. */
+  historyStart: Record<ChatId, boolean>
+  /** Lists (by `listKey`) whose chats are all loaded. */
+  listsComplete: Record<string, boolean>
+  /** Chats with unread messages, per list (by `listKey`). */
+  unreadChats: Record<string, number>
   /** Errors not yet shown to the user. The UI drains these into toasts. */
   errors: string[]
 }
@@ -23,11 +29,17 @@ export const initialTelegramState = (): TelegramState => ({
   folders: [],
   messages: {},
   files: {},
+  historyStart: {},
+  listsComplete: {},
+  unreadChats: {},
   errors: [],
 })
 
 export const sameList = (a: ChatListRef, b: ChatListRef) =>
   a.kind === b.kind && (a.kind !== "folder" || (b.kind === "folder" && a.id === b.id))
+
+/** A stable string key for a chat list: "main", "archive", "folder:3". */
+export const listKey = (l: ChatListRef) => (l.kind === "folder" ? `folder:${l.id}` : l.kind)
 
 /** Insert messages into a sorted, de-duplicated list. Replaces existing ids. */
 function mergeMessages(list: Message[], incoming: Message[]) {
@@ -111,6 +123,13 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
       return
     case "history":
       mergeMessages((state.messages[event.chatId] ??= []), event.messages)
+      if (event.reachedStart) state.historyStart[event.chatId] = true
+      return
+    case "chatListEnd":
+      state.listsComplete[listKey(event.list)] = true
+      return
+    case "unreadChats":
+      state.unreadChats[listKey(event.list)] = event.count
       return
     case "file":
       state.files[event.file.id] = event.file
