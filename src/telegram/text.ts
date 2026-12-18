@@ -193,6 +193,22 @@ export function toMarkdown(input: FormattedText): string {
   return out
 }
 
+/**
+ * Mark bare URLs (`https://…`, `example.com/path`) as url entities where no other entity
+ * covers them, as TDLib does for sent messages. Used by the demo backend; a rough match.
+ */
+export function detectUrls(ft: FormattedText): FormattedText {
+  const re = /\b(?:https?:\/\/[^\s<>]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>]*)?)/gi
+  const found: TextEntity[] = []
+  for (const m of ft.text.matchAll(re)) {
+    const text = m[0].replace(/[.,!?;:)\]]+$/, "")
+    const offset = m.index!
+    const covered = ft.entities.some((e) => offset < e.offset + e.length && e.offset < offset + text.length)
+    if (!covered) found.push({ offset, length: text.length, type: { kind: "url" } })
+  }
+  return found.length ? { text: ft.text, entities: [...ft.entities, ...found].sort((a, b) => a.offset - b.offset) } : ft
+}
+
 /** URLs in the text, in order: link entities and bare URLs. */
 export function links(ft: FormattedText): string[] {
   const out: string[] = []

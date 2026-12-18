@@ -23,6 +23,8 @@ export async function renderApp(
   const timers: (() => void)[] = []
   const ui = createUiStore({ setTimer: (fn) => timers.push(fn) })
   const quit = { called: 0 }
+  const opened: string[] = []
+  const copied: string[] = []
   const setup = await testRender(
     () => (
       <Root
@@ -35,13 +37,15 @@ export async function renderApp(
         keys={resolveBindings(config.keys).keys}
         warnings={opts.warnings ?? []}
         onQuit={() => quit.called++}
+        onOpenUrl={(url) => opened.push(url) > 0}
+        clipboard={(text) => copied.push(text) > 0}
       />
     ),
     { width: opts.width ?? 100, height: opts.height ?? 30 },
   )
   // Logged out: wait for the login screen instead of the chats.
   await setup.waitForFrame((f) => (opts.demo?.loggedOut ? f.includes("Telegram in your terminal") : f.includes("Note to self")))
-  return { store, ui, prefs, saved, setup, timers, quit, demo }
+  return { store, ui, prefs, saved, setup, timers, quit, demo, opened, copied }
 }
 
 /** Find the cell position of the first occurrence of `needle` in the frame, at or right of column `fromX`. */

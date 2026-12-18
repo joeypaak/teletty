@@ -17,6 +17,7 @@ import { helpWidth, HelpOverlay } from "./ui/help"
 import { ChatPicker } from "./ui/chat-picker"
 import { folderTabs } from "./ui/folder-tabs"
 import { Menu, type MenuItem } from "./ui/menu"
+import { RichTextActionsContext, type RichTextActions } from "./ui/rich-text"
 import { openExternal } from "./ui/open"
 import { links, plainText } from "./telegram/text"
 import type { Message, MessageActions } from "./telegram/types"
@@ -42,6 +43,10 @@ export interface AppProps {
   warnings: string[]
   /** Defaults to destroying the renderer. Tests pass a no-op. */
   onQuit?: () => void
+  /** Opens a URL in the browser; false if that failed. Defaults to the system opener. Tests record instead. */
+  onOpenUrl?: (url: string) => boolean
+  /** Puts text on the clipboard; false if the terminal refused. Defaults to OSC 52. */
+  clipboard?: (text: string) => boolean
 }
 
 /** Providers that need the renderer: keymap and theme. */
@@ -127,7 +132,7 @@ function App(props: AppProps) {
   const copy = (text: string, what = "Copied") => {
     let ok = false
     try {
-      ok = renderer.copyToClipboardOSC52(text)
+      ok = props.clipboard ? props.clipboard(text) : renderer.copyToClipboardOSC52(text)
     } catch {
       ok = false
     }
@@ -208,7 +213,7 @@ function App(props: AppProps) {
     if (t?.text) items.push({ label: "Copy text", hint: "Alt+C", run: () => copy(plainText({ ...t, entities: [] })) })
     if (t && t.entities.some((e) => e.type.kind === "spoiler") && !compose.state.revealed[m.id]) items.push({ label: "Reveal spoilers", run: () => compose.reveal(m.id) })
     if (url) {
-      items.push({ label: "Open link", run: () => void (openExternal(url) || ui.toast("warning", "Couldn't open the link")) })
+      items.push({ label: "Open link", run: () => open(url) })
       items.push({ label: "Copy link", run: () => copy(url, "Link copied") })
     }
     if (can?.canGetLink)
@@ -257,6 +262,40 @@ function App(props: AppProps) {
     if (narrow() && chatOpen()) setChatOpen(false)
     if (!sidebarShown()) return openSearch()
     setSearchFocused(true)
+  }
+
+  // --- Clicks inside message text
+  const open = (url: string) => {
+    if (!(props.onOpenUrl ?? openExternal)(url)) ui.toast("warning", "Couldn't open the link")
+  }
+  const textActions: RichTextActions = {
+    copyCode: (code) => copy(code, "Code copied"),
+    openLink(url, hidden) {
+      if (!hidden) return open(url)
+      // The text doesn't show where the link goes: show the address first (like Telegram).
+      if (ui.hasOverlay()) return
+      let close = () => {}
+      close = ui.openOverlay({
+        placement: "center",
+        title: "Open this link?",
+        width: Math.min(70, Math.max(40, url.length + 8)),
+        render: () => (
+          <box flexDirection="column" gap={1}>
+            <text fg={theme().link} wrapMode="char">
+              {url}
+            </text>
+            <Menu
+              items={[
+                { label: "Open", run: () => open(url) },
+                { label: "Copy link", run: () => copy(url, "Link copied") },
+                { label: "Cancel", run: () => {} },
+              ]}
+              onClose={() => close()}
+            />
+          </box>
+        ),
+      })
+    },
   }
 
   const openSearch = () => {
@@ -424,6 +463,7 @@ function App(props: AppProps) {
           </Show>
         </Show>
         <Show when={!narrow() || chatOpen()}>
+          <RichTextActionsContext.Provider value={textActions}>
           <ChatView
           width={narrow() ? dims().width : dims().width - (prefs.sidebarVisible ? sidebarWidth() + 1 : 0)}
           windowFocused={windowFocused()}
@@ -440,6 +480,7 @@ function App(props: AppProps) {
           onToggleSidebar={toggleSidebar}
           onPickWallpaper={pickWallpaper}
           />
+          </RichTextActionsContext.Provider>
         </Show>
       </Show>
       <OverlayHost ui={ui} />

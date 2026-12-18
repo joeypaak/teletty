@@ -143,7 +143,8 @@ test("Alt+C copies the selected message (or explains why it can't)", async () =>
   setup.mockInput.pressArrow("up", { ctrl: true })
   setup.mockInput.pressKey("c", { meta: true })
   await setup.waitForFrame(() => app.ui.toasts().length > 0)
-  expect(["Copied", "This terminal doesn't allow copying (OSC 52)"]).toContain(app.ui.toasts()[0]!.text)
+  expect(app.ui.toasts()[0]!.text).toBe("Copied")
+  expect(app.copied).toEqual(["Note to self: name it teletty."])
 })
 
 test("the menu reveals spoilers from the keyboard", async () => {
@@ -262,4 +263,50 @@ test("a sender's consecutive messages form one block, with their picture in grou
   expect(lines[y119 - 1]).toContain("Alice Morse")
   expect(lines[y119]).toContain("AM") // her initials beside the block
   expect(lines[y119 + 1]).not.toContain("AM")
+})
+// --- Clicks inside message text
+
+test("clicking inline code or a code block copies it", async () => {
+  const app = await renderApp({ height: 40 })
+  setup = app.setup
+  await app.store.actions.selectChat(12)
+  await setup.waitForFrame((f) => inChat(f, "inline code") && inChat(f, "bun test"))
+  await click(setup, "inline code", MouseButtons.LEFT, CHAT_X)
+  await setup.waitForFrame(() => app.copied.length === 1)
+  expect(app.copied).toEqual(["inline code"])
+  expect(app.ui.toasts().at(-1)?.text).toBe("Code copied")
+  await click(setup, "bun test", MouseButtons.LEFT, CHAT_X)
+  await setup.waitForFrame(() => app.copied.length === 2)
+  expect(app.copied[1]).toBe("bun check\nbun test")
+  // Plain text around them does nothing.
+  await click(setup, "Formatted text", MouseButtons.LEFT, CHAT_X)
+  await setup.flush()
+  expect(app.copied.length).toBe(2)
+  // Dragging across code selects text instead: the selection is what gets copied.
+  await Bun.sleep(400) // not a double-click
+  const at = locate(setup.captureCharFrame(), "struck, inline", CHAT_X)
+  await setup.mockMouse.drag(at.x, at.y, at.x + 12, at.y)
+  await setup.waitForFrame(() => app.copied.length === 3)
+  expect(app.copied[2]).toStartWith("struck, inl")
+  expect(app.opened).toEqual([])
+})
+
+test("clicking a link opens the browser; a link whose text hides the address asks first", async () => {
+  const app = await renderApp({ height: 40 })
+  setup = app.setup
+  await app.store.actions.selectChat(12)
+  await setup.waitForFrame((f) => inChat(f, "a link"))
+  await click(setup, "a link", MouseButtons.LEFT, CHAT_X)
+  await setup.waitForFrame((f) => f.includes("Open this link?") && f.includes("https://github.com/anomalyco/opentui"))
+  expect(app.opened).toEqual([])
+  setup.mockInput.pressEnter() // Open
+  await setup.waitForFrame((f) => !f.includes("Open this link?"))
+  expect(app.opened).toEqual(["https://github.com/anomalyco/opentui"])
+
+  await setup.mockInput.typeText("see example.com")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => inChat(f, "see example.com") && f.includes("Write a message"))
+  await click(setup, "example.com", MouseButtons.LEFT, CHAT_X)
+  await setup.waitForFrame(() => app.opened.length === 2)
+  expect(app.opened[1]).toBe("https://example.com")
 })

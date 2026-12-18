@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { TextAttributes } from "@opentui/core"
-import { links, mergeAdjacent, parseMarkdown, plainText, sliceText, splitBlocks, spoilerMask, toMarkdown } from "../src/telegram/text"
+import { detectUrls, links, mergeAdjacent, parseMarkdown, plainText, sliceText, splitBlocks, spoilerMask, toMarkdown } from "../src/telegram/text"
 import type { FormattedText } from "../src/telegram/types"
 import { toChunks } from "../src/ui/rich-text"
 import { builtinThemes } from "../src/ui/theme"
@@ -74,4 +74,13 @@ test("touching pieces of the same style merge, so TDLib's split bold edits back 
     { offset: 5, length: 4, type: { kind: "italic" } },
   ])
   expect(toMarkdown(split)).toBe("**bold __both__**")
+})
+
+test("bare URLs become url entities, unless something already covers them", () => {
+  expect(detectUrls(ft("see example.com/a, or https://x.y/z.")).entities).toEqual([
+    { offset: 4, length: 13, type: { kind: "url" } },
+    { offset: 22, length: 13, type: { kind: "url" } },
+  ])
+  expect(detectUrls(ft("site.org", [0, 8, { kind: "code" }])).entities).toEqual([{ offset: 0, length: 8, type: { kind: "code" } }])
+  expect(detectUrls(ft("version 1.2 and e.g")).entities).toEqual([])
 })

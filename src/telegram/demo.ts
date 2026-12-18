@@ -1,4 +1,4 @@
-import { parseMarkdown, toMarkdown } from "./text"
+import { detectUrls, parseMarkdown, toMarkdown } from "./text"
 import type { AuthState, Chat, ChatId, ChatListRef, FormattedText, Message, MessageActions, MessageId, TelegramEvent, TelegramService, TextEntity, User } from "./types"
 
 const ME = 1
@@ -244,7 +244,7 @@ export class DemoService implements TelegramService {
 
   /** Text starting with "/fail" fails to send, to show how failures look. */
   async sendText(chatId: ChatId, s: string, replyTo?: MessageId) {
-    const m = message(this.nextId++, chatId, ME, parseMarkdown(s), 0)
+    const m = message(this.nextId++, chatId, ME, detectUrls(parseMarkdown(s)), 0)
     if (replyTo) m.replyTo = { chatId, messageId: replyTo }
     if (s.startsWith("/fail")) {
       this.emit({ type: "messageFailed", oldId: m.id, message: { ...m, failed: "Demo: this message was made to fail" } })
@@ -257,7 +257,7 @@ export class DemoService implements TelegramService {
   async editText(chatId: ChatId, messageId: MessageId, s: string) {
     const m = this.find(chatId, messageId)
     if (!m || !m.outgoing) throw new Error("MESSAGE_EDIT_FORBIDDEN")
-    m.content = { kind: "text", text: parseMarkdown(s) }
+    m.content = { kind: "text", text: detectUrls(parseMarkdown(s)) }
     m.editDate = now()
     this.emit({ type: "messageContent", chatId, messageId, content: m.content })
     this.emit({ type: "messageEdited", chatId, messageId, editDate: m.editDate })

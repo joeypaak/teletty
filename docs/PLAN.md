@@ -75,7 +75,8 @@ Use official OpenTUI components and APIs wherever they exist: `box`, `text`/`spa
 | M | Overlay, modal and focus system; command palette; reaction picker; TDLib entities → StyledText; album grid and image viewer; TDLib native-library packaging. |
 | S | Draggable divider; click and double-click detection; context menu; folder tab bar; toasts; visible-message detection; history paging triggers; Enter/Shift+Enter bindings; title cut-off by display width; keymap TOML loader; theme tokens; file logger; snapshot tests. |
 | L, only if needed | Full on-screen-only list. |
-| Later | Per-spoiler and plain-click links (finding which word was clicked). |
+| Clicks in message text | Done after M2: OpenTUI's `lineInfo` maps the clicked cell to a character, so a left click on a link opens the browser (`open`/`xdg-open`), and on inline code or a code block copies it (OSC 52). A link whose text isn't its address (`[text](url)`) first shows the address with Open / Copy link / Cancel, like Telegram. A drag still selects and copies the selection. |
+| Later | Per-spoiler reveal (a click still reveals all spoilers in the message). |
 
 ## 4. Quality, CI, release
 

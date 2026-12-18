@@ -1,5 +1,6 @@
 import { parseColor, StyledText, TextAttributes, type TextChunk, type TextRenderable } from "@opentui/core"
-import { createEffect, createMemo, For, Match, Switch } from "solid-js"
+import { useRenderer } from "@opentui/solid"
+import { createContext, createEffect, createMemo, For, Match, Switch, useContext } from "solid-js"
 import { spoilerMask, splitBlocks } from "../telegram/text"
 import type { FormattedText, TextEntity } from "../telegram/types"
 import { barBorder } from "./borders"
@@ -28,6 +29,37 @@ function linkOf(type: TextEntity["type"], text: string): string | undefined {
   }
 }
 
+/** A styled piece plus what a click on it does: open `link`, or copy `code` (the whole code span). */
+export type RichChunk = TextChunk & { code?: string; hiddenUrl?: boolean }
+
+/** What clicks inside message text do. Provided by the app; inert by default (e.g. in tests of parts). */
+export interface RichTextActions {
+  /** `hidden`: the link's text isn't its address ([text](url)), so ask before opening. */
+  openLink: (url: string, hidden: boolean) => void
+  copyCode: (code: string) => void
+}
+export const RichTextActionsContext = createContext<RichTextActions>({ openLink: () => {}, copyCode: () => {} })
+
+/** The chunk at a display-column offset (newlines count one column, as in OpenTUI's lineInfo). */
+export function chunkAt(chunks: RichChunk[], offset: number): RichChunk | undefined {
+  let at = 0
+  for (const c of chunks) {
+    const w = Bun.stringWidth(c.text) + (c.text.match(/\n/g)?.length ?? 0)
+    if (offset < at + w) return c
+    at += w
+  }
+  return undefined
+}
+
+/** Display-column offset of screen cell (x, y) inside a text renderable, if it's on a character. */
+export function offsetAt(el: TextRenderable, x: number, y: number): number | undefined {
+  const info = el.lineInfo
+  const row = y - el.screenY
+  const col = x - el.screenX
+  if (row < 0 || row >= info.lineStartCols.length || col < 0 || col >= (info.lineWidthCols[row] ?? 0)) return undefined
+  return info.lineStartCols[row]! + col
+}
+
 const linkish = new Set(["url", "textUrl", "email", "phone", "mention", "mentionName", "hashtag"])
 
 /**
@@ -35,28 +67,32 @@ const linkish = new Set(["url", "textUrl", "email", "phone", "mention", "mention
  * every entity edge and each piece gets the combined style. Links become OSC 8 hyperlinks
  * (Ctrl/Cmd-click in the terminal). Spoilers stay masked until `reveal`.
  */
-export function toChunks(ft: FormattedText, theme: Theme, reveal = false): TextChunk[] {
+export function toChunks(ft: FormattedText, theme: Theme, reveal = false): RichChunk[] {
   const inline = ft.entities.filter((e) => e.type.kind !== "pre" && e.type.kind !== "blockquote" && e.length > 0)
   const cuts = new Set([0, ft.text.length])
   for (const e of inline) cuts.add(e.offset).add(Math.min(ft.text.length, e.offset + e.length))
   const points = [...cuts].sort((a, b) => a - b)
-  const chunks: TextChunk[] = []
+  const chunks: RichChunk[] = []
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i]!
     const b = points[i + 1]!
     let text = ft.text.slice(a, b)
     const active = inline.filter((e) => e.offset <= a && e.offset + e.length >= b)
-    const chunk: TextChunk = { __isChunk: true, text }
+    const chunk: RichChunk = { __isChunk: true, text }
     let attributes = 0
     for (const e of active) {
       attributes |= attr[e.type.kind] ?? 0
-      if (e.type.kind === "code") chunk.fg = parseColor(theme.code)
+      if (e.type.kind === "code") {
+        chunk.fg = parseColor(theme.code)
+        chunk.code = ft.text.slice(e.offset, e.offset + e.length)
+      }
       if (linkish.has(e.type.kind)) {
         chunk.fg = parseColor(theme.link)
         const whole = ft.text.slice(e.offset, e.offset + e.length)
         const url = linkOf(e.type, whole)
         if (url) {
           chunk.link = { url }
+          if (e.type.kind === "textUrl" && whole.trim() !== url && whole.trim() !== url.replace(/^https?:\/\//, "").replace(/\/$/, "")) chunk.hiddenUrl = true
           attributes |= TextAttributes.UNDERLINE
         }
       }
@@ -65,6 +101,7 @@ export function toChunks(ft: FormattedText, theme: Theme, reveal = false): TextC
       text = spoilerMask(text)
       chunk.fg = parseColor(theme.spoiler)
       delete chunk.link
+      delete chunk.code
       attributes = 0
     }
     chunk.text = text
@@ -76,9 +113,18 @@ export function toChunks(ft: FormattedText, theme: Theme, reveal = false): TextC
 
 export const hasSpoilers = (ft: FormattedText) => ft.entities.some((e) => e.type.kind === "spoiler")
 
+/** Was this click the end of a text selection (drag)? Then it selects, it doesn't activate. */
+function useSelecting() {
+  const renderer = useRenderer()
+  return () => !!renderer.getSelection()?.getSelectedText()
+}
+
 function Paragraph(props: { text: FormattedText; reveal: boolean }) {
   const theme = useTheme()
-  const content = createMemo(() => new StyledText(toChunks(props.text, theme(), props.reveal)))
+  const actions = useContext(RichTextActionsContext)
+  const selecting = useSelecting()
+  const chunks = createMemo(() => toChunks(props.text, theme(), props.reveal))
+  const content = createMemo(() => new StyledText(chunks()))
   // Solid's <text> takes children, not StyledText, so the styled content is set on the renderable.
   let node: TextRenderable | undefined
   createEffect(() => {
@@ -92,6 +138,16 @@ function Paragraph(props: { text: FormattedText; reveal: boolean }) {
       }}
       fg={theme().text}
       wrapMode="word"
+      // Left click: links open, code is copied.
+      onMouseUp={(e) => {
+        if (e.button !== 0 || !node || selecting()) return
+        const offset = offsetAt(node, e.x, e.y)
+        const hit = offset === undefined ? undefined : chunkAt(chunks(), offset)
+        if (hit?.link) actions.openLink(hit.link.url, !!hit.hiddenUrl)
+        else if (hit?.code) actions.copyCode(hit.code)
+        else return
+        e.stopPropagation()
+      }}
     />
   )
 }
@@ -99,6 +155,8 @@ function Paragraph(props: { text: FormattedText; reveal: boolean }) {
 /** A message's text: paragraphs, code blocks (own background) and quotes (accent bar). */
 export function RichText(props: { text: FormattedText; reveal?: boolean }) {
   const theme = useTheme()
+  const actions = useContext(RichTextActionsContext)
+  const selecting = useSelecting()
   const blocks = createMemo(() => splitBlocks(props.text))
   return (
     <box flexDirection="column" flexShrink={1} minWidth={0}>
@@ -106,7 +164,17 @@ export function RichText(props: { text: FormattedText; reveal?: boolean }) {
         {(block) => (
           <Switch fallback={<Paragraph text={block.text} reveal={!!props.reveal} />}>
             <Match when={block.kind === "pre"}>
-              <box backgroundColor={theme().codeBg} paddingLeft={1} paddingRight={1}>
+              <box
+                backgroundColor={theme().codeBg}
+                paddingLeft={1}
+                paddingRight={1}
+                // Left click anywhere on a code block copies all of it.
+                onMouseUp={(e) => {
+                  if (e.button !== 0 || selecting()) return
+                  e.stopPropagation()
+                  actions.copyCode(block.text.text)
+                }}
+              >
                 <text fg={theme().code} wrapMode="char">
                   {block.text.text}
                 </text>
