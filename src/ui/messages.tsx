@@ -13,7 +13,7 @@ export function MessageList(props: { tg: TelegramState; messages: Message[] }) {
   return (
     <For each={props.messages}>
       {(m) => (
-        <box flexDirection="column" marginTop={1} paddingLeft={1} border={["left"]} customBorderChars={barBorder} borderColor={m.outgoing ? theme().outgoing : theme().incoming}>
+        <box flexDirection="column" marginTop={1} paddingLeft={2} border={["left"]} customBorderChars={barBorder} borderColor={m.outgoing ? theme().outgoing : theme().incoming}>
           <box flexDirection="row" gap={2}>
             <text fg={m.outgoing ? theme().outgoing : theme().text}>
               <b>{displayName(props.tg, m.sender)}</b>
@@ -52,7 +52,7 @@ const bubbleBottom = { ...bubbleBorder, horizontal: "▀" }
  */
 export function MessageBubbles(props: { tg: TelegramState; chat: Chat; messages: Message[]; width: number }) {
   const theme = useTheme()
-  const maxText = () => Math.max(16, Math.floor(props.width * 0.7) - 2)
+  const maxText = () => Math.max(16, Math.floor(props.width * 0.7) - 4)
   const isGroup = () => props.chat.kind === "group" || props.chat.kind === "supergroup"
 
   return (
@@ -68,9 +68,9 @@ export function MessageBubbles(props: { tg: TelegramState; chat: Chat; messages:
         const bg = () => (m.outgoing ? theme().bubbleOut : theme().bubbleIn)
         return (
           <box flexDirection="row" justifyContent={m.outgoing ? "flex-end" : "flex-start"} marginTop={sameSender() ? 0 : 1} flexShrink={0}>
-            <box flexDirection="column" maxWidth={maxText() + 2} flexShrink={1}>
+            <box flexDirection="column" maxWidth={maxText() + 4} flexShrink={1}>
               <box height={1} border={["top", "left", "right"]} customBorderChars={bubbleTop} borderColor={bg()} />
-              <box backgroundColor={bg()} paddingLeft={1} paddingRight={1} flexDirection="column">
+              <box backgroundColor={bg()} paddingLeft={2} paddingRight={2} flexDirection="column">
                 <Show when={showName()}>
                   <text fg={peerColor(m.sender.id)}>
                     <b>{displayName(props.tg, m.sender)}</b>

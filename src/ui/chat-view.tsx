@@ -138,13 +138,13 @@ export function ChatView(props: ChatViewProps) {
                 zIndex={1}
                 stickyScroll
                 stickyStart="bottom"
-                paddingLeft={1}
-                paddingRight={1}
+                paddingLeft={2}
+                paddingRight={2}
                 scrollbarOptions={{ visible: false }}
-                contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: 0 }}
+                contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
               >
                 <Show when={bubbles()} fallback={<MessageList tg={tg} messages={messages()} />}>
-                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={props.width - 2} />
+                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={props.width - 4} />
                 </Show>
               </scrollbox>
             </box>
