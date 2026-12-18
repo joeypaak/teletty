@@ -1,3 +1,4 @@
+import { Menu } from "./menu"
 import type { Renderable, ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import type { ComposeStore } from "../state/compose"
@@ -66,6 +67,7 @@ export interface ChatViewProps {
   /** Right-click on a message at screen cell (x, y). */
   onMessageMenu: (m: Message, x: number, y: number) => void
   /** Any click in the chat: the message box takes the keyboard back (e.g. from the search box). */
+  onFind: (global: boolean) => void
   onActivate?: () => void
   /** Draw photos and videos (`media.images`). */
   images: boolean
@@ -83,7 +85,8 @@ export function ChatView(props: ChatViewProps) {
   const { tg, view, actions } = props.store
   const prefs = props.prefs.prefs
   const chat = () => (view.selectedChatId === undefined ? undefined : tg.chats[view.selectedChatId])
-  const messages = () => (view.selectedChatId === undefined ? [] : (tg.messages[view.selectedChatId] ?? []))
+  const messages = createMemo(actions.activeMessages)
+  const topic = () => tg.topics[view.selectedChatId ?? 0]?.find(t => t.id === view.topicId)
   const bubbles = () => prefs.messageLayout === "bubbles"
   const wallpaper = () => (bubbles() ? props.wallpapers.find((w) => w.name === prefs.wallpaper) : undefined)
   const [area, setArea] = createSignal({ width: 0, height: 0 })
@@ -113,6 +116,7 @@ export function ChatView(props: ChatViewProps) {
     const node = first === undefined ? undefined : nodes.get(first)
     const release = node ? scroll.anchor(node) : undefined
     await actions.loadOlder(chatId)
+    if (scroll?.isDestroyed) return
     scroll?.afterLayout(() => {
       release?.()
       check() // still at the top (short pages)? keep going
@@ -123,13 +127,16 @@ export function ChatView(props: ChatViewProps) {
     const chatId = view.selectedChatId
     if (!scroll || chatId === undefined || scroll.isDestroyed) return
     if (props.windowFocused) actions.markViewed(chatId, onScreen())
-    if (scroll.scrollTop <= LOAD_OLDER_AT && !tg.historyStart[chatId]) void loadOlder(chatId)
+    if (scroll.scrollTop <= LOAD_OLDER_AT && !actions.atStart(chatId)) void loadOlder(chatId)
   }
 
   const attach = (el: ScrollBoxRenderable) => {
     scroll = el
     el.verticalScrollBar.on("change", check)
-    onCleanup(() => el.verticalScrollBar.off("change", check))
+    onCleanup(() => {
+      el.verticalScrollBar.off("change", check)
+      if (scroll === el) scroll = undefined
+    })
   }
 
   const compose = props.compose
@@ -137,10 +144,10 @@ export function ChatView(props: ChatViewProps) {
   // draft, and show the newest messages.
   createEffect(
     on(
-      () => view.selectedChatId,
-      (next, prev) => {
-        if (prev !== undefined && compose.state.editing === undefined) void actions.saveDraft(prev, compose.state.text, compose.state.replyTo)
-        const draft = next === undefined ? undefined : tg.chats[next]?.draft
+      [() => view.selectedChatId, () => view.topicId] as const,
+      ([next, id], prev) => {
+        if (prev?.[0] !== undefined && compose.state.editing === undefined) void actions.saveDraft(prev[0], compose.state.text, compose.state.replyTo, prev[1])
+        const draft = next === undefined ? undefined : id ? topic()?.draft : tg.chats[next]?.draft
         compose.reset(draft ? actions.toMarkdown(draft.text) : "", draft?.replyTo)
         scroll?.scrollTo(Infinity)
       },
@@ -231,12 +238,13 @@ export function ChatView(props: ChatViewProps) {
             </Show>
             <box flexDirection="column" flexGrow={1} minWidth={0}>
               <text fg={theme().text} wrapMode="none">
-                <b>{ellipsize(c().title, Math.max(8, titleWidth()))}</b>
+                <b>{ellipsize(topic()?.name ?? c().title, Math.max(6, titleWidth() - 6))}</b>
               </text>
-              <text fg={theme().muted}>{chatSubtitle(c())}</text>
+              <text fg={theme().muted}>{topic() ? ellipsize(c().title, Math.max(6, titleWidth() - 6)) : chatSubtitle(c())}</text>
             </box>
+            <HeaderButton label="Find" onClick={() => props.onFind(false)} />
             <HeaderButton label={bubbles() ? "▤ List" : "◔ Bubbles"} onClick={() => props.prefs.update({ messageLayout: bubbles() ? "list" : "bubbles" })} />
-            <Show when={bubbles()}>
+            <Show when={bubbles() && props.width >= 50}>
               <HeaderButton label="▦ Wallpaper" onClick={props.onPickWallpaper} />
             </Show>
           </>
@@ -270,36 +278,51 @@ export function ChatView(props: ChatViewProps) {
             <box backgroundColor={theme().bg} flexShrink={0}>
               {header(c())}
             </box>
-            <box
-              flexGrow={1}
-              minHeight={0}
-              onSizeChange={function () {
-                setArea({ width: this.width, height: this.height })
-              }}
-            >
-              <Show when={wallpaper()}>{(wp: () => Wallpaper) => <WallpaperLayer wallpaper={wp()} width={props.width} height={area().height} />}</Show>
-              <scrollbox
-                ref={attach}
-                flexGrow={1}
-                zIndex={1}
-                stickyScroll
-                stickyStart="bottom"
-                paddingLeft={2}
-                paddingRight={2}
-                scrollbarOptions={{ visible: false }}
-                contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
-              >
-                <Show when={bubbles()} fallback={<MessageList {...messageProps(c())} width={props.width - 4} />}>
-                  <MessageBubbles {...messageProps(c())} width={props.width - 4} />
+            <Show when={!c().isForum || view.topicId !== undefined} fallback={
+              <box paddingLeft={2} paddingRight={2} paddingTop={1} gap={1}>
+                <text fg={theme().accent}>Topics</text>
+                <Show when={tg.topics[c().id]?.length} fallback={<text fg={theme().muted}>{tg.topics[c().id] ? "No visible topics" : "Loading topics…"}</text>}>
+                  <Menu enabled={props.focused} scope="topics" onClose={() => {}} items={(tg.topics[c().id] ?? []).map(t => ({
+                    label: ellipsize(t.name, props.width - 18),
+                    hint: t.closed ? "Closed" : t.unread ? `${t.unread} unread` : "",
+                    run: () => void actions.selectTopic(t.id),
+                  }))} />
                 </Show>
-              </scrollbox>
-            </box>
-            <box flexShrink={0} paddingLeft={1} paddingRight={1} paddingTop={1} flexDirection="column" backgroundColor={theme().bg}>
-              <Composer tg={tg} chatId={c().id} compose={compose} focused={props.focused} width={props.width - 2} onSubmit={submit} />
-              <box flexDirection="row" justifyContent="flex-end" height={1} paddingRight={1}>
-                <text fg={theme().faint}>{hints()}</text>
               </box>
-            </box>
+            }>
+              <box
+                flexGrow={1}
+                minHeight={0}
+                onSizeChange={function () {
+                  setArea({ width: this.width, height: this.height })
+                }}
+              >
+                <Show when={wallpaper()}>{(wp: () => Wallpaper) => <WallpaperLayer wallpaper={wp()} width={props.width} height={area().height} />}</Show>
+                <scrollbox
+                  ref={attach}
+                  flexGrow={1}
+                  zIndex={1}
+                  stickyScroll
+                  stickyStart="bottom"
+                  paddingLeft={2}
+                  paddingRight={2}
+                  scrollbarOptions={{ visible: false }}
+                  contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
+                >
+                  <Show when={bubbles()} fallback={<MessageList {...messageProps(c())} width={props.width - 4} />}>
+                    <MessageBubbles {...messageProps(c())} width={props.width - 4} />
+                  </Show>
+                </scrollbox>
+              </box>
+              <box flexShrink={0} paddingLeft={1} paddingRight={1} paddingTop={1} flexDirection="column" backgroundColor={theme().bg}>
+                <Show when={!topic()?.closed} fallback={<text fg={theme().muted}>Topic closed</text>}>
+                  <Composer tg={tg} chatId={c().id} compose={compose} focused={props.focused} width={props.width - 2} onSubmit={submit} />
+                </Show>
+                <box flexDirection="row" justifyContent="flex-end" height={1} paddingRight={1}>
+                  <text fg={theme().faint}>{hints()}</text>
+                </box>
+              </box>
+            </Show>
           </>
         )}
       </Show>

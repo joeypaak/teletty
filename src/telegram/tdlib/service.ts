@@ -6,9 +6,9 @@ import * as tdl from "tdl"
 import type * as Td from "tdlib-types"
 import { getTdjson } from "prebuilt-tdlib"
 import type { Logger } from "../../log"
-import type { ChatId, ChatListRef, FormattedText, Message, MessageId, TelegramEvent, TelegramService } from "../types"
+import type { Topic, ChatId, ChatListRef, FormattedText, Message, MessageId, TelegramEvent, TelegramService } from "../types"
 import { toMarkdown } from "../text"
-import { mapActions, mapFile, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
+import { mapDraft, mapActions, mapFile, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
 
 export interface TdlibOptions {
   apiId: number
@@ -182,13 +182,59 @@ export class TdlibService implements TelegramService {
     }
   }
 
-  async getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number): Promise<Message[]> {
+  async reactions(m: Message) {
+    const r = await this.td.invoke({ _: "getMessageAvailableReactions", chat_id: m.chatId, message_id: m.id, row_size: 6 })
+    if (r.unavailability_reason) return []
+    return [...new Set([...r.top_reactions, ...r.recent_reactions, ...r.popular_reactions]
+      .flatMap(a => a.type._ === "reactionTypeEmoji" && !a.needs_premium ? [a.type.emoji] : []))]
+  }
+
+  async react(m: Message, emoji: string, remove: boolean) {
+    const params = { chat_id: m.chatId, message_id: m.id, reaction_type: { _: "reactionTypeEmoji" as const, emoji } }
+    if (remove) await this.td.invoke({ _: "removeMessageReaction", ...params })
+    else await this.td.invoke({ _: "addMessageReaction", ...params, update_recent_reactions: true })
+  }
+
+  async vote(m: Message, options: number[]) {
+    await this.td.invoke({ _: "setPollAnswer", chat_id: m.chatId, message_id: m.id, option_ids: options })
+  }
+
+  async callback(m: Message, data: string) {
+    const answer = await this.td.invoke({ _: "getCallbackQueryAnswer", chat_id: m.chatId, message_id: m.id, payload: { _: "callbackQueryPayloadData", data } })
+    return { text: answer.text, url: answer.url, alert: answer.show_alert }
+  }
+
+  async topics(chatId: number) {
+    const topics = new Map<number, Topic>()
+    let cursor = { offset_date: 0, offset_message_id: 0, offset_forum_topic_id: 0 }
+    for (;;) {
+      const page = await this.td.invoke({ _: "getForumTopics", chat_id: chatId, ...cursor, limit: 100 })
+      for (const t of page.topics) {
+        const id = t.info.forum_topic_id
+        if (!t.info.is_hidden) topics.set(id, { id, name: t.info.name, unread: t.unread_count, lastReadInboxId: t.last_read_inbox_message_id, closed: t.info.is_closed, draft: mapDraft(t.draft_message) })
+      }
+      if (!page.next_offset_forum_topic_id || page.next_offset_forum_topic_id === cursor.offset_forum_topic_id) break
+      cursor = { offset_date: page.next_offset_date, offset_message_id: page.next_offset_message_id, offset_forum_topic_id: page.next_offset_forum_topic_id }
+    }
+    return [...topics.values()]
+  }
+
+  async searchMessages(query: string, chatId?: number, offset = "") {
+    if (chatId !== undefined) {
+      const page = await this.td.invoke({ _: "searchChatMessages", query, chat_id: chatId, from_message_id: Number(offset), limit: 30 })
+      return { messages: page.messages.map(mapMessage), next: page.next_from_message_id ? String(page.next_from_message_id) : undefined }
+    }
+    const page = await this.td.invoke({ _: "searchMessages", query, offset, limit: 30 })
+    return { messages: page.messages.map(mapMessage), next: page.next_offset || undefined }
+  }
+  async getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number, topicId?: number): Promise<Message[]> {
     // TDLib may return fewer messages than asked (often just one on the first call), so page until we have enough.
     const out: Td.message[] = []
     let from = fromMessageId
     for (let attempt = 0; attempt < 5 && out.length < limit; attempt++) {
-      const page = await this.td.invoke({ _: "getChatHistory", chat_id: chatId, from_message_id: from, offset: 0, limit: limit - out.length, only_local: false })
-      const batch = page.messages.filter((m): m is Td.message => m !== null)
+      const page = topicId ? await this.td.invoke({ _: "getForumTopicHistory", chat_id: chatId, forum_topic_id: topicId, from_message_id: from, offset: 0, limit: limit - out.length + 1 })
+        : await this.td.invoke({ _: "getChatHistory", chat_id: chatId, from_message_id: from, offset: 0, limit: limit - out.length, only_local: false })
+      const batch = page.messages.filter((m): m is Td.message => m !== null && (!from || m.id < from))
       if (batch.length === 0) break
       out.push(...batch)
       from = batch.at(-1)!.id
@@ -213,9 +259,10 @@ export class TdlibService implements TelegramService {
     return toMarkdown(ft)
   }
 
-  async sendText(chatId: ChatId, text: string, replyTo?: MessageId) {
+  async sendText(chatId: ChatId, text: string, replyTo?: MessageId, topicId?: number) {
     await this.td.invoke({
       _: "sendMessage",
+      topic_id: topicId ? { _: "messageTopicForum", forum_topic_id: topicId } : undefined,
       chat_id: chatId,
       reply_to: replyTo ? { _: "inputMessageReplyToMessage", message_id: replyTo } : undefined,
       input_message_content: { _: "inputMessageText", text: this.markdown(text), clear_draft: true },
@@ -239,9 +286,10 @@ export class TdlibService implements TelegramService {
     await this.td.invoke({ _: "forwardMessages", chat_id: toChatId, from_chat_id: fromChatId, message_ids: messageIds, send_copy: false, remove_caption: false })
   }
 
-  async setDraft(chatId: ChatId, text: string, replyTo?: MessageId) {
+  async setDraft(chatId: ChatId, text: string, replyTo?: MessageId, topicId?: number) {
     await this.td.invoke({
       _: "setChatDraftMessage",
+      topic_id: topicId ? { _: "messageTopicForum", forum_topic_id: topicId } : undefined,
       chat_id: chatId,
       draft_message:
         text || replyTo
@@ -310,8 +358,8 @@ export class TdlibService implements TelegramService {
     await this.td.invoke({ _: "openChat", chat_id: chatId })
   }
 
-  async viewMessages(chatId: ChatId, messageIds: MessageId[]) {
-    await this.td.invoke({ _: "viewMessages", chat_id: chatId, message_ids: messageIds, source: { _: "messageSourceChatHistory" }, force_read: true })
+  async viewMessages(chatId: ChatId, messageIds: MessageId[], topicId?: number) {
+    await this.td.invoke({ _: "viewMessages", chat_id: chatId, message_ids: messageIds, source: topicId ? { _: "messageSourceForumTopicHistory" } : { _: "messageSourceChatHistory" }, force_read: true })
   }
 
   async closeChat(chatId: ChatId) {

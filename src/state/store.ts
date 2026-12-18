@@ -1,13 +1,14 @@
 import { batch } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
 import type { Logger } from "../log"
-import type { ChatId, ChatListRef, FileInfo, FormattedText, MessageActions, MessageId, TelegramEvent, TelegramService } from "../telegram/types"
+import type { ChatId, ChatListRef, Message, FileInfo, FormattedText, MessageActions, MessageId, TelegramEvent, TelegramService } from "../telegram/types"
 import { findMessage, initialTelegramState, listKey, messageKey, reduce } from "./reducer"
 import { chatsInList } from "./selectors"
 
 export interface ViewState {
   list: ChatListRef
   selectedChatId?: ChatId
+  topicId?: number
 }
 
 const HISTORY_PAGE = 50
@@ -30,9 +31,10 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
   const requested = new Set<number>()
   // Requests in flight, so scrolling doesn't fire the same page twice.
   const loadingLists = new Set<string>()
-  const loadingHistory = new Set<ChatId>()
+  const loadingHistory = new Map<string, Promise<void>>()
+  const historyKey = (id: number) => view.topicId ? messageKey(id, view.topicId) : String(id)
   // Highest message id already reported as viewed, per chat.
-  const viewedUpTo = new Map<ChatId, MessageId>()
+  const viewedUpTo = new Map<string, MessageId>()
   const fetching = new Set<string>()
 
   const dispatch = (event: TelegramEvent) => {
@@ -105,49 +107,97 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
     async selectChat(chatId: ChatId) {
       const previous = view.selectedChatId
       if (previous === chatId) return
-      setView("selectedChatId", chatId)
+      batch(() => {
+        setView("topicId", undefined)
+        setView("selectedChatId", chatId)
+      })
       if (previous !== undefined) void attempt("close chat", () => telegram.closeChat(previous))
       await attempt("open chat", () => telegram.openChat(chatId))
-      if (!tg.messages[chatId]) await actions.loadOlder(chatId)
+      if (view.selectedChatId !== chatId) return
+      if (tg.chats[chatId]?.isForum) await actions.refreshTopics(chatId)
+      else if (!tg.messages[chatId]) await actions.loadOlder(chatId)
     },
 
-    /** Load the page of history before the oldest loaded message. */
-    async loadOlder(chatId: ChatId) {
-      if (tg.historyStart[chatId] || loadingHistory.has(chatId)) return
-      loadingHistory.add(chatId)
-      await attempt("load messages", async () => {
-        const oldest = tg.messages[chatId]?.[0]?.id ?? 0
-        const page = await telegram.getHistory(chatId, oldest, HISTORY_PAGE)
-        const older = oldest === 0 ? page : page.filter((m) => m.id < oldest)
-        dispatch({ type: "history", chatId, messages: older, reachedStart: older.length === 0 })
+    async refreshTopics(chatId: number) {
+      await attempt("load topics", async () => {
+        dispatch({ type: "topics", chatId, topics: await telegram.topics(chatId) })
       })
-      loadingHistory.delete(chatId)
     },
 
-    isLoadingOlder: (chatId: ChatId) => loadingHistory.has(chatId),
+    async selectTopic(id?: number) {
+      const chatId = view.selectedChatId
+      if (chatId === undefined) return
+      setView("topicId", id)
+      if (id === undefined) await actions.refreshTopics(chatId)
+      else await actions.loadOlder(chatId, true)
+    },
 
-    /**
-     * Load older pages until `messageId` is in the history (to jump to a replied-to message).
-     * Gives up at the start of the chat or after `maxPages`. True if it's loaded.
-     */
+    activeMessages(): Message[] {
+      if (view.selectedChatId === undefined) return []
+      const all = tg.messages[view.selectedChatId] ?? []
+      return view.topicId === undefined ? all : all.filter(m => m.topicId === view.topicId)
+    },
+
+    atStart: (chatId: number) => !!tg.historyStart[historyKey(chatId)],
+    isLoadingOlder: (chatId: number) => loadingHistory.has(historyKey(chatId)),
+    loadOlder(chatId: ChatId, latest = false): Promise<void> {
+      const key = historyKey(chatId)
+      const pending = loadingHistory.get(key)
+      if (pending) return pending
+      const topic = view.topicId
+      if (view.selectedChatId !== chatId || (tg.chats[chatId]?.isForum && !topic) || (!latest && tg.historyStart[key])) return Promise.resolve()
+      const oldest = latest ? 0 : actions.activeMessages()[0]?.id ?? 0
+      const task = attempt("load messages", async () => {
+        const page = await telegram.getHistory(chatId, oldest, HISTORY_PAGE, topic)
+        const older = oldest === 0 ? page : page.filter(m => m.id < oldest)
+        dispatch({ type: "history", chatId, messages: older, reachedStart: !older.length, topicId: topic })
+      }).finally(() => loadingHistory.delete(key))
+      loadingHistory.set(key, task)
+      return task
+    },
+
     async loadUntil(chatId: ChatId, messageId: MessageId, maxPages = 40): Promise<boolean> {
-      const has = () => !!tg.messages[chatId]?.some((m) => m.id === messageId)
-      for (let page = 0; !has() && !tg.historyStart[chatId] && page < maxPages; page++) {
-        if (loadingHistory.has(chatId)) await new Promise((r) => setTimeout(r, 20))
-        else await actions.loadOlder(chatId)
+      const key = historyKey(chatId)
+      for (let page = 0; page <= maxPages; page++) {
+        if (chatId !== view.selectedChatId || key !== historyKey(chatId)) return false
+        const messages = actions.activeMessages()
+        if (messages.some(m => m.id === messageId)) return true
+        if (tg.historyStart[key] || page === maxPages || (messages[0]?.id ?? Infinity) < messageId) break
+        const before = messages.length
+        await actions.loadOlder(chatId)
+        if (actions.activeMessages().length === before) break
       }
-      return has()
+      return false
     },
 
+    async reactions(m: Message) {
+      try { return await telegram.reactions(m) } catch { return [] }
+    },
+    react(m: Message, emoji: string) {
+      const chosen = findMessage(tg, m.chatId, m.id)?.reactions?.some(r => r.emoji === emoji && r.chosen)
+      return attempt("change reaction", () => telegram.react(m, emoji, !!chosen))
+    },
+    vote: (m: Message, ids: number[]) => attempt("vote", () => telegram.vote(m, ids)),
+    async callback(m: Message, data: string) {
+      try { return await telegram.callback(m, data) }
+      catch { dispatch({ type: "error", message: "The bot didn't respond" }) }
+    },
+    async searchMessages(query: string, chatId?: number, offset?: string) {
+      try { return await telegram.searchMessages(query, chatId, offset) }
+      catch { return undefined }
+    },
     /** Report messages on screen. Only unread incoming ones are sent, each once. */
     markViewed(chatId: ChatId, messageIds: MessageId[]) {
       const chat = tg.chats[chatId]
       if (!chat) return
-      const after = Math.max(chat.lastReadInboxId, viewedUpTo.get(chatId) ?? 0)
+      const topicId = view.topicId
+      const key = historyKey(chatId)
+      const read = topicId ? tg.topics[chatId]?.find(t => t.id === topicId)?.lastReadInboxId : chat.lastReadInboxId
+      const after = Math.max(read ?? 0, viewedUpTo.get(key) ?? 0)
       const fresh = messageIds.filter((id) => id > after && tg.messages[chatId]?.some((m) => m.id === id && !m.outgoing && !m.pending))
       if (fresh.length === 0) return
-      viewedUpTo.set(chatId, Math.max(...fresh))
-      void attempt("mark messages as read", () => telegram.viewMessages(chatId, fresh))
+      viewedUpTo.set(key, Math.max(...fresh))
+      void attempt("mark messages as read", () => telegram.viewMessages(chatId, fresh, topicId))
     },
 
     moveSelection(delta: number) {
@@ -163,7 +213,7 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       const chatId = view.selectedChatId
       const trimmed = text.trim()
       if (chatId === undefined || !trimmed) return
-      await attempt("send the message", () => telegram.sendText(chatId, trimmed, replyTo))
+      await attempt("send the message", () => telegram.sendText(chatId, trimmed, replyTo, view.topicId))
     },
 
     async editMessage(chatId: ChatId, messageId: MessageId, text: string) {
@@ -180,12 +230,14 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
     },
 
     /** Save the composer's text as the chat's draft, if it changed. */
-    async saveDraft(chatId: ChatId, text: string, replyTo?: MessageId) {
+    async saveDraft(chatId: ChatId, text: string, replyTo?: MessageId, topicId?: number) {
       const chat = tg.chats[chatId]
       if (!chat) return
-      const saved = chat.draft ? telegram.toMarkdown(chat.draft.text) : ""
-      if (saved === text && chat.draft?.replyTo === replyTo) return
-      await attempt("save the draft", () => telegram.setDraft(chatId, text, replyTo))
+      if (chat.isForum && !topicId) return
+      const draft = topicId ? tg.topics[chatId]?.find(t => t.id === topicId)?.draft : chat.draft
+      const saved = draft ? telegram.toMarkdown(draft.text) : ""
+      if (saved === text && draft?.replyTo === replyTo) return
+      await attempt("save the draft", () => telegram.setDraft(chatId, text, replyTo, topicId))
     },
 
     toMarkdown: (text: FormattedText) => telegram.toMarkdown(text),

@@ -22,6 +22,7 @@ export function displayName(state: TelegramState, sender: { kind: "user" | "chat
 
 /** The text of a message, or a media message's caption. */
 export function contentText(c: MessageContent): FormattedText | undefined {
+  if (c.kind === "poll") return c.poll.question
   return c.kind === "text" ? c.text : c.kind === "sticker" ? undefined : c.caption
 }
 
@@ -44,6 +45,7 @@ export function mediaLabel(m: Media): string {
 
 /** "Photo", "🎉 Sticker", "Poll"… for anything that isn't plain text. */
 export function contentLabel(c: MessageContent): string | undefined {
+  if (c.kind === "poll") return "Poll"
   if (c.kind === "media") return mediaLabel(c.media)
   if (c.kind === "sticker") return `${c.emoji} Sticker`.trim()
   if (c.kind === "unsupported") return c.label

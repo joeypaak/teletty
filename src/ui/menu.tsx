@@ -1,5 +1,7 @@
+import { useTerminalDimensions } from "@opentui/solid"
+import type { ScrollBoxRenderable } from "@opentui/core"
 import { useBindings } from "@opentui/keymap/solid"
-import { createSignal, For } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 import { useTheme } from "./theme"
 
 export interface MenuItem {
@@ -15,7 +17,7 @@ export interface MenuItem {
  * A list of actions: the right-click menu and small choice dialogs. Hover or ↑/↓ to
  * highlight, click or Enter to run. Running an item closes the menu first.
  */
-export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: number }) {
+export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: number; enabled?: boolean; scope?: string }) {
   const theme = useTheme()
   const [active, setActive] = createSignal(0)
   const run = (i: number) => {
@@ -24,31 +26,46 @@ export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: nu
     props.onClose()
     item.run()
   }
-  const move = (d: number) => setActive((a) => (a + d + props.items.length) % props.items.length)
+  const dims = useTerminalDimensions()
+  const scope = props.scope ?? 'menu'
+  let scroll: ScrollBoxRenderable | undefined
+  const move = (d: number) => {
+    const n = props.items.length
+    if (!n) return
+    const i = (active() + d + n) % n
+    setActive(i)
+    if (!scroll || scroll.isDestroyed) return
+    if (i < scroll.scrollTop) scroll.scrollTo(i)
+    else if (i >= scroll.scrollTop + scroll.height) scroll.scrollTo(i - scroll.height + 1)
+  }
   useBindings(() => ({
     commands: [
-      { name: "menu.up", run: () => move(-1) },
-      { name: "menu.down", run: () => move(1) },
-      { name: "menu.run", run: () => run(active()) },
+      { name: `${scope}.up`, run: () => move(-1) },
+      { name: `${scope}.down`, run: () => move(1) },
+      { name: `${scope}.run`, run: () => run(active()) },
     ],
-    bindings: [
-      { key: "up", cmd: "menu.up" },
-      { key: "down", cmd: "menu.down" },
-      { key: "return", cmd: "menu.run" },
+    bindings: props.enabled === false ? [] : [
+      { key: "up", cmd: `${scope}.up` },
+      { key: "down", cmd: `${scope}.down` },
+      { key: "return", cmd: `${scope}.run` },
     ],
   }))
-  return (
-    <box flexDirection="column" width={props.width}>
+  const rows = () => (
       <For each={props.items}>
         {(item, i) => (
           <box
             flexDirection="row"
-            gap={2}
+            gap={2} flexShrink={0} height={1}
             paddingLeft={2}
             paddingRight={2}
             backgroundColor={active() === i() ? theme().selectedBg : undefined}
-            onMouseOver={() => setActive(i())}
-            onMouseUp={() => run(i())}
+            onMouseMove={() => setActive(i())}
+            onMouseDown={(e) => {
+              if (e.button === 0) {
+                e.stopPropagation()
+                run(i())
+              }
+            }}
           >
             <text fg={active() === i() ? theme().selectedText : item.danger ? theme().error : theme().text} flexGrow={1} wrapMode="none">
               {item.label}
@@ -59,6 +76,12 @@ export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: nu
           </box>
         )}
       </For>
-    </box>
+  )
+  return (
+    <Show when={props.items.length > dims().height - 11} fallback={<box width={props.width}>{rows()}</box>}>
+      <scrollbox ref={scroll} focusable={false} height={Math.max(1, dims().height - 11)} width={props.width} scrollbarOptions={{ visible: false }}>
+        {rows()}
+      </scrollbox>
+    </Show>
   )
 }

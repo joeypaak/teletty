@@ -2,7 +2,7 @@
 
 Telegram in your terminal. Mouse-first, keyboard-complete, built with [OpenTUI](https://opentui.com) and [TDLib](https://core.telegram.org/tdlib).
 
-> Early development: milestone M3 (media). Reactions, polls and topics arrive in M4. See [docs/PLAN.md](docs/PLAN.md).
+> Early development: milestone M4 (reactions, polls, bot buttons, forums and message search). See [docs/PLAN.md](docs/PLAN.md).
 
 ## Try it
 
@@ -10,6 +10,8 @@ Telegram in your terminal. Mouse-first, keyboard-complete, built with [OpenTUI](
 bun install
 bun run demo          # the UI on offline demo data
 ```
+
+Open **Workshop → General** in the demo to vote, react and try a bot callback. Use **←** or **Esc** to return to the topic list. Search for `sketches` across chats to jump to the Design topic.
 
 With API keys from <https://my.telegram.org/apps> in `.env` (see `.env.example`), `bun start` connects to Telegram.
 
@@ -37,6 +39,8 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Click a file       | Open it in its app (click again to cancel a download) |
 | Alt+O              | View or open the selected message's media |
 | Click a reply's quote | Jump to the original message |
+| Find or Ctrl+F / Alt+G | Search messages in this chat / across chats. Click a result or use ↑/↓ and Enter to jump. |
+| Right-click a message or Alt+M on a selection | Pick an emoji, open More… for more reactions, vote, or use a bot button. Click a reaction count to toggle it. |
 | Ctrl+K, or click the search box | Search chats, people and @usernames (↑/↓, Enter; Esc clears) |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |

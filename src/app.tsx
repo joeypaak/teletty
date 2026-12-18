@@ -1,3 +1,5 @@
+import { canVote, InteractionContext, PollChoices, QuickReactions, type Interactions } from "./ui/interactions"
+import { MessageSearch } from "./ui/message-search"
 import { homedir } from "node:os"
 import { basename, extname, join } from "node:path"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
@@ -78,7 +80,7 @@ function App(props: AppProps) {
     const chatId = store.view.selectedChatId
     const done = () => (props.onQuit ?? (() => renderer.destroy()))()
     if (chatId === undefined || compose.state.editing !== undefined) return done()
-    void actions.saveDraft(chatId, compose.state.text, compose.state.replyTo).finally(done)
+    void actions.saveDraft(chatId, compose.state.text, compose.state.replyTo, store.view.topicId).finally(done)
   }
   const prefs = props.prefs.prefs
 
@@ -121,9 +123,10 @@ function App(props: AppProps) {
   }
   const showingChat = () => narrow() && chatOpen()
   /** Esc / "←": leave the open chat (narrow), else leave the archive. */
-  const canGoBack = () => showingChat() || store.view.list.kind === "archive"
+  const canGoBack = () => store.view.topicId !== undefined || showingChat() || store.view.list.kind === "archive"
   const back = () => {
-    if (showingChat()) setChatOpen(false)
+    if (store.view.topicId !== undefined) void actions.selectTopic()
+    else if (showingChat()) setChatOpen(false)
     else if (store.view.list.kind === "archive") actions.selectList({ kind: "main" })
   }
   const cycleFolder = (delta: number) => {
@@ -152,7 +155,7 @@ function App(props: AppProps) {
   onCleanup(() => renderer.off(CliRenderEvents.SELECTION, onSelection))
 
   // --- Messages: selection, actions, menus
-  const openMessages = () => (store.view.selectedChatId === undefined ? [] : (tg.messages[store.view.selectedChatId] ?? []))
+  const openMessages = actions.activeMessages
   const selectedMessage = () => {
     const chatId = store.view.selectedChatId
     const id = compose.state.selected
@@ -177,7 +180,6 @@ function App(props: AppProps) {
   }
   const openViewer = (m: Message, media: Media) => {
     if (ui.hasOverlay()) return
-    const chatId = m.chatId
     let close = () => {}
     close = ui.openOverlay({
       placement: "center",
@@ -185,7 +187,7 @@ function App(props: AppProps) {
       render: () => (
         <MediaViewer
           store={store}
-          items={() => viewerItems(tg.messages[chatId] ?? [])}
+          items={() => viewerItems(openMessages())}
           start={{ message: m, media }}
           width={dims().width - 10}
           height={dims().height - 4}
@@ -204,8 +206,10 @@ function App(props: AppProps) {
   /** Go to a replied-to message: load older history until it's there, then select it (which scrolls to it). */
   const jumpTo = async (chatId: number, messageId: number) => {
     if (chatId !== store.view.selectedChatId) return ui.toast("info", "The original message is in another chat")
-    if (await actions.loadUntil(chatId, messageId)) compose.select(messageId)
-    else ui.toast("info", "The original message was deleted or is too far back")
+    if (await actions.loadUntil(chatId, messageId)) {
+      const m = findMessage(tg, chatId, messageId)
+      compose.select(m ? albumHead(m) : messageId)
+    } else ui.toast("info", "The original message was deleted or is too far back")
   }
 
   /** The message an album is drawn (and selected) at: its first. Others are themselves. */
@@ -277,6 +281,51 @@ function App(props: AppProps) {
     })
   }
 
+  const interactions: Interactions = {
+    react: actions.react,
+    vote: actions.vote,
+    async button(m, button) {
+      const link = (url: string) => {
+        if (/^https?:\/\/[^\s]+$/i.test(url)) textActions.openLink(url, true)
+        else ui.toast("info", "This type of bot link isn't supported")
+      }
+      if (button.kind === "url") return link(button.url)
+      if (button.kind !== "callback") return ui.toast("info", "This bot action isn't supported")
+      const answer = await actions.callback(m, button.data)
+      if (!answer || store.view.selectedChatId !== m.chatId) return
+      if (answer.url) link(answer.url)
+      else if (answer.alert && answer.text) ui.openOverlay({
+        title: "Bot reply", placement: "center", render: () => <text fg={theme().text}>{answer.text}</text>,
+      })
+      else ui.toast("info", answer.text || "Sent to bot")
+    },
+  }
+
+  const findMessages = (global: boolean) => {
+    const chatId = global ? undefined : store.view.selectedChatId
+    let close = () => {}
+    close = ui.openOverlay({
+      title: "Search messages",
+      placement: "center", width: 78,
+      render: () => <MessageSearch keys={props.keys} store={store} chatId={chatId} pick={async m => {
+        close()
+        if (narrow()) setChatOpen(true)
+        await actions.selectChat(m.chatId)
+        if (store.view.selectedChatId !== m.chatId) return
+        if (tg.chats[m.chatId]?.isForum && m.topicId !== store.view.topicId) await actions.selectTopic(m.topicId)
+        await jumpTo(m.chatId, m.id)
+      }} />,
+    })
+  }
+
+  const pickReaction = (m: Message, emojis: string[]) => {
+    let close = () => {}
+    const rows = emojis.map(emoji => ({
+      label: emoji + (m.reactions?.some(r => r.chosen && r.emoji === emoji) ? "  ✓" : ""),
+      run: () => void actions.react(m, emoji),
+    }))
+    close = ui.openOverlay({ placement: "center", title: "Reactions", width: 28, render: () => <Menu items={rows} onClose={() => close()} /> })
+  }
   const messageItems = (m: Message, can: MessageActions | undefined): MenuItem[] => {
     const t = textOf(m)
     const url = t ? links(t)[0] : undefined
@@ -305,6 +354,17 @@ function App(props: AppProps) {
       items.push({ label: "Open link", run: () => open(url) })
       items.push({ label: "Copy link", run: () => copy(url, "Link copied") })
     }
+    const content = m.content
+    if (content.kind === "poll" && canVote(content.poll)) items.push({
+      label: "Vote…", run: () => {
+        let close = () => {}
+        close = ui.openOverlay({ placement: "center", title: "Vote", render: () =>
+          <PollChoices poll={content.poll} submit={ids => void actions.vote(m, ids)} close={() => close()} /> })
+      },
+    })
+    for (const button of m.buttons?.flat() ?? []) if (button.kind !== "unsupported") {
+      items.push({ label: `Bot: ${button.text}`, run: () => interactions.button(m, button) })
+    }
     if (can?.canGetLink)
       items.push({
         label: "Copy link to message",
@@ -322,14 +382,22 @@ function App(props: AppProps) {
   const openMessageMenu = async (m: Message, at?: { x: number; y: number }) => {
     if (ui.hasOverlay()) return
     compose.select(m.id)
-    const can = await actions.messageActions(m.chatId, m.id)
+    const [can, available] = await Promise.all([actions.messageActions(m.chatId, m.id), actions.reactions(m)])
+    if (ui.hasOverlay() || store.view.selectedChatId !== m.chatId || compose.state.selected !== m.id) return
+    const emojis = [...new Set([...available, ...(m.reactions ?? []).filter(r => r.chosen).map(r => r.emoji)])]
     const items = messageItems(m, can)
+    if (emojis.length) items.push({ label: "React…", run: () => pickReaction(m, emojis) })
     let close = () => {}
     close = ui.openOverlay({
       placement: at ?? "center",
       title: at ? undefined : "Message",
       width: 34,
-      render: () => <Menu items={items} width={at ? 30 : undefined} onClose={() => close()} />,
+      render: () => (
+        <box>
+          <QuickReactions emojis={emojis} choose={emoji => { close(); void actions.react(m, emoji) }} more={() => { close(); pickReaction(m, emojis) }} />
+          <Menu items={items} width={at ? 30 : undefined} onClose={() => close()} />
+        </box>
+      ),
     })
   }
 
@@ -464,10 +532,11 @@ function App(props: AppProps) {
       // Typing goes to the search box; ↑/↓/Enter are the results' (bound in the sidebar).
       names.push("search.cancel")
     } else if (!overlay && tg.auth.kind === "ready") {
-      names.push("chat.next", "chat.prev", "folder.next", "folder.prev", "chats.archive", "chats.archiveRow", "view.layout", "view.wallpaper", "search.open")
+      names.push("chat.next", "chat.prev", "folder.next", "folder.prev", "chats.archive", "chats.archiveRow", "view.layout", "view.wallpaper", "search.open", "search.all")
       if (!narrow()) names.push("sidebar.toggle", "sidebar.wider", "sidebar.narrower")
       const chatShown = store.view.selectedChatId !== undefined && (!narrow() || chatOpen())
-      if (chatShown) {
+      if (chatShown) names.push("search.chat")
+      if (chatShown && (!tg.chats[store.view.selectedChatId!]?.isForum || store.view.topicId)) {
         names.push("message.selectPrev", "message.selectNext")
         if (compose.state.selected !== undefined) names.push("message.menu", "message.reply", "message.edit", "message.forward", "message.copy", "message.open", "message.delete")
         else if (!compose.state.text && compose.state.editing === undefined) names.push("message.editLast")
@@ -491,6 +560,8 @@ function App(props: AppProps) {
         { name: "view.layout", run: () => props.prefs.update({ messageLayout: prefs.messageLayout === "bubbles" ? "list" : "bubbles" }) },
         { name: "view.wallpaper", run: pickWallpaper },
         { name: "chat.back", run: back },
+        { name: "search.chat", run: () => findMessages(false) },
+        { name: "search.all", run: () => findMessages(true) },
         { name: "search.open", run: focusSearch },
         { name: "search.cancel", run: endSearch },
         { name: "message.selectPrev", run: () => moveMessageSelection(-1) },
@@ -560,13 +631,15 @@ function App(props: AppProps) {
           </Show>
         </Show>
         <Show when={!narrow() || chatOpen()}>
+          <InteractionContext.Provider value={interactions}>
           <RichTextActionsContext.Provider value={textActions}>
           <ChatView
           width={narrow() ? dims().width : dims().width - (prefs.sidebarVisible ? sidebarWidth() + 1 : 0)}
           windowFocused={windowFocused()}
           compose={compose}
           onMessageMenu={(m, x, y) => void openMessageMenu(m, { x, y })}
-          onBack={narrow() ? () => setChatOpen(false) : undefined}
+          onBack={narrow() || store.view.topicId ? back : undefined}
+          onFind={findMessages}
           store={store}
           prefs={props.prefs}
           wallpapers={props.wallpapers}
@@ -581,6 +654,7 @@ function App(props: AppProps) {
           onJump={(chatId, id) => void jumpTo(chatId, id)}
           />
           </RichTextActionsContext.Provider>
+          </InteractionContext.Provider>
         </Show>
       </Show>
       <OverlayHost ui={ui} />

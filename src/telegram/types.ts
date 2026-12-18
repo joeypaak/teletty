@@ -113,6 +113,7 @@ export interface Chat {
   lastMessage?: Message
   positions: ChatPosition[]
   isForum: boolean
+  groupId?: number
   photo?: Photo
   draft?: Draft
 }
@@ -139,7 +140,48 @@ export interface FormattedText {
   entities: TextEntity[]
 }
 
+export interface Reaction {
+  emoji: string
+  count: number
+  chosen: boolean
+}
+
+export type BotButton = { text: string } & (
+  | { kind: "url"; url: string }
+  | { kind: "callback"; data: string }
+  | { kind: "unsupported" }
+)
+
+export interface Poll {
+  question: FormattedText
+  options: { text: string; count: number; chosen: boolean; correct?: boolean }[]
+  order?: number[]
+  resultsVisible?: boolean
+  total: number
+  multiple: boolean
+  revote: boolean
+  closed: boolean
+  restricted?: boolean
+  anonymous: boolean
+  quiz: boolean
+  explanation?: string
+}
+
+export interface Topic {
+  id: number
+  name: string
+  unread: number
+  lastReadInboxId?: number
+  closed: boolean
+  draft?: Draft
+}
+
+export interface SearchPage {
+  messages: Message[]
+  next?: string
+}
 export type MessageContent =
+  | { kind: "poll"; poll: Poll }
   | { kind: "text"; text: FormattedText }
   | { kind: "media"; media: Media; caption?: FormattedText }
   /** A sticker, or just its emoji where pictures are off or it has nothing drawable. */
@@ -181,6 +223,9 @@ export interface Message {
   editDate?: number
   /** Messages sent together as an album (photos, videos, files or songs) share this id. */
   albumId?: string
+  topicId?: number
+  reactions?: Reaction[]
+  buttons?: BotButton[][]
 }
 
 export type AuthState =
@@ -202,6 +247,9 @@ export type CodeDelivery = "app" | "sms" | "call" | "fragment"
 export type ConnectionState = "waitingForNetwork" | "connectingToProxy" | "connecting" | "updating" | "ready"
 
 export type TelegramEvent =
+  | { type: "forum"; groupId: number; enabled: boolean }
+  | { type: "topics"; chatId: number; topics: Topic[] }
+  | { type: "reactions"; chatId: number; messageId: number; reactions: Reaction[] }
   | { type: "auth"; state: AuthState }
   | { type: "connection"; state: ConnectionState }
   | { type: "me"; userId: UserId }
@@ -215,14 +263,14 @@ export type TelegramEvent =
   | { type: "messageSent"; oldId: MessageId; message: Message }
   /** Sending failed; `message` carries `failed`. */
   | { type: "messageFailed"; oldId: MessageId; message: Message }
-  | { type: "messageEdited"; chatId: ChatId; messageId: MessageId; editDate: number }
+  | { type: "messageEdited"; chatId: ChatId; messageId: MessageId; editDate: number; buttons?: BotButton[][] }
   /** A single message fetched on its own (e.g. the target of a reply). Doesn't join the history. */
   | { type: "messageLoaded"; message: Message }
   | { type: "messageContent"; chatId: ChatId; messageId: MessageId; content: MessageContent }
   | { type: "messagesDeleted"; chatId: ChatId; messageIds: MessageId[] }
   /** A page of history, oldest first. Produced by the store from `getHistory` results.
    *  `reachedStart`: there is nothing older to load. */
-  | { type: "history"; chatId: ChatId; messages: Message[]; reachedStart?: boolean }
+  | { type: "history"; chatId: ChatId; messages: Message[]; reachedStart?: boolean; topicId?: number }
   /** Every chat of `list` has been loaded. Produced by the store from `loadChats`. */
   | { type: "chatListEnd"; list: ChatListRef }
   /** Number of chats with unread messages in `list` (folder and archive badges). */
@@ -246,14 +294,20 @@ export interface TelegramService {
    *  Resolves to false once every chat in the list is loaded. */
   loadChats(list: ChatListRef, limit: number): Promise<boolean>
   /** Messages older than `fromMessageId` (0 = newest), oldest first. */
-  getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number): Promise<Message[]>
+  getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number, topicId?: number): Promise<Message[]>
+  reactions(m: Message): Promise<string[]>
+  react(m: Message, emoji: string, remove: boolean): Promise<void>
+  vote(m: Message, options: number[]): Promise<void>
+  callback(m: Message, data: string): Promise<{ text: string; url?: string; alert?: boolean }>
+  topics(chatId: number): Promise<Topic[]>
+  searchMessages(query: string, chatId?: number, offset?: string): Promise<SearchPage>
   /** Send text written in Telegram-style markdown (**bold**, __italic__, `code`, [link](url)…). */
-  sendText(chatId: ChatId, text: string, replyTo?: MessageId): Promise<void>
+  sendText(chatId: ChatId, text: string, replyTo?: MessageId, topicId?: number): Promise<void>
   editText(chatId: ChatId, messageId: MessageId, text: string): Promise<void>
   deleteMessages(chatId: ChatId, messageIds: MessageId[], forEveryone: boolean): Promise<void>
   forwardMessages(toChatId: ChatId, fromChatId: ChatId, messageIds: MessageId[]): Promise<void>
   /** Save (or with empty text, clear) the chat's draft. */
-  setDraft(chatId: ChatId, text: string, replyTo?: MessageId): Promise<void>
+  setDraft(chatId: ChatId, text: string, replyTo?: MessageId, topicId?: number): Promise<void>
   getMessage(chatId: ChatId, messageId: MessageId): Promise<Message>
   messageActions(chatId: ChatId, messageId: MessageId): Promise<MessageActions>
   /** A t.me link to the message (public chats, or private supergroups for members). */
@@ -273,7 +327,7 @@ export interface TelegramService {
   /** Tell the backend the chat is on screen (TDLib uses this for updates and read marking). */
   openChat(chatId: ChatId): Promise<void>
   /** Messages the user has seen on screen. Marks them read (docs/PLAN.md, Q28). */
-  viewMessages(chatId: ChatId, messageIds: MessageId[]): Promise<void>
+  viewMessages(chatId: ChatId, messageIds: MessageId[], topicId?: number): Promise<void>
   closeChat(chatId: ChatId): Promise<void>
   close(): Promise<void>
 }

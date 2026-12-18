@@ -1,0 +1,119 @@
+import { afterEach, expect, test } from "bun:test"
+import { locate, renderApp, type Setup } from "./helpers"
+
+let s: Setup
+afterEach(async () => { await s?.dispose() })
+async function click(text: string, button: 0 | 2 = 0) {
+  const { x,y } = locate(s.captureCharFrame(), text)
+  await s.mockMouse.click(x,y,button)
+}
+async function workshop() {
+  const app = await renderApp({ width: 110, height: 36 })
+  s = app.setup
+  await app.store.actions.selectChat(16)
+  await s.waitForFrame(f => f.includes("Topics") && f.includes("General"))
+  await click("General")
+  await s.waitForFrame(f => f.includes("Check build"))
+  return app
+}
+
+test("forum topic list, Back, isolated history, sending and drafts", async () => {
+  const { store } = await workshop()
+  expect(store.actions.activeMessages().length).toBe(3)
+  await s.mockInput.typeText("draft in General")
+  await click("←")
+  await s.waitForFrame(f => f.includes("Topics") && f.includes("Design"))
+  s.mockInput.pressArrow("down")
+  s.mockInput.pressEnter()
+  await s.waitForFrame(f => f.includes("Wallpaper sketches") && f.includes("Write a message"))
+  expect(store.view.topicId).toBe(2)
+  await s.mockInput.typeText("Nice!")
+  s.mockInput.pressEnter()
+  await s.waitForFrame(f => f.includes("Nice!") && f.includes("Write a message"))
+  expect(store.actions.activeMessages().at(-1)?.topicId).toBe(2)
+  s.mockInput.pressEscape()
+  await Bun.sleep(100)
+  await s.waitForFrame(f => f.includes("Topics"))
+  await click("General")
+  await s.waitForFrame(f => f.includes("draft in General") && !f.includes("Wallpaper sketches"))
+})
+
+test("vote, retract, bot callback and confirmed bot URL", async () => {
+  const app = await workshop()
+  await click("Saturday")
+  await s.waitForFrame(f => f.includes("4 voters") && f.includes("50%"))
+  await click("Retract vote")
+  await s.waitForFrame(f => f.includes("3 voters") && !f.includes("Retract vote"))
+  await click("Check build")
+  await s.waitForFrame(f => f.includes("Build passed"))
+  await click("Docs ↗")
+  await s.waitForFrame(f => f.includes("Open this link?"))
+  expect(app.opened).toEqual([])
+  s.mockInput.pressEnter()
+  await s.waitForFrame(() => app.opened.length > 0)
+  expect(app.opened).toEqual(["https://opentui.com/"])
+})
+
+test("reaction chips toggle and More opens the full picker", async () => {
+  await workshop()
+  await click("👍 2")
+  await s.waitForFrame(f => f.includes("👍 3"))
+  await click("👍 3")
+  await s.waitForFrame(f => f.includes("👍 2"))
+  await click("Welcome to the workshop!", 2)
+  await s.waitForFrame(f => f.includes("More…"))
+  await click("More…")
+  await s.waitForFrame(f => f.includes("Reactions"))
+  s.mockInput.pressArrow("down")
+  s.mockInput.pressEnter()
+  await s.waitForFrame(f => f.includes("❤️ 1"))
+})
+
+test("message search in chat and across chats opens the correct topic", async () => {
+  const app = await renderApp()
+  s = app.setup
+  s.mockInput.pressKey("f", {ctrl:true})
+  await s.waitForFrame(f => f.includes("Search messages"))
+  await s.mockInput.typeText("Note to self")
+  await Bun.sleep(240)
+  await s.waitForFrame(f => f.includes("You · Note to self"))
+  s.mockInput.pressEnter()
+  await s.waitForFrame(() => !app.ui.hasOverlay())
+  s.mockInput.pressKey("g", {meta:true})
+  await s.waitForFrame(f => f.includes("Search messages"))
+  await s.mockInput.typeText("sketches")
+  await Bun.sleep(240)
+  await s.waitForFrame(f => f.includes("Workshop · Wallpaper sketches"))
+  s.mockInput.pressEnter()
+  await s.waitForFrame(f => f.includes("Design") && f.includes("Write a message"))
+  expect(app.store.view.topicId).toBe(2)
+  s.mockInput.pressKey("r", {meta:true})
+  await s.waitForFrame(f => f.includes("Reply to Alice"))
+})
+test("Find switches scope without losing the query", async () => {
+  const app = await renderApp()
+  s = app.setup
+  await click("Find")
+  await s.waitForFrame(f => f.includes("Search messages"))
+  await s.mockInput.typeText("sketches")
+  await Bun.sleep(240)
+  await s.waitForFrame(f => f.includes("No messages found"))
+  s.mockInput.pressKey("g", {meta:true})
+  await Bun.sleep(240)
+  await s.waitForFrame(f => f.includes("Workshop · Wallpaper sketches"))
+})
+
+test("poll actions are available from the keyboard in bubbles", async () => {
+  await workshop()
+  s.mockInput.pressKey("l", {meta:true})
+  await s.waitForFrame(f => f.includes("▤ List") && f.includes("Saturday"))
+  s.mockInput.pressArrow("up", {ctrl:true})
+  s.mockInput.pressArrow("up", {ctrl:true})
+  s.mockInput.pressKey("m", {meta:true})
+  await s.waitForFrame(f => f.includes("Vote…"))
+  await click("Vote…")
+  await s.waitForFrame(f => !f.includes("Vote…") && f.includes("Vote"))
+  s.mockInput.pressArrow("down")
+  s.mockInput.pressEnter()
+  await s.waitForFrame(f => f.includes("4 voters") && f.includes("75%"))
+})

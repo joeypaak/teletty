@@ -1,4 +1,4 @@
-import type { AuthState, Chat, ChatId, ChatListRef, ConnectionState, FileInfo, Folder, Message, MessageId, TelegramEvent, User, UserId } from "../telegram/types"
+import type { Topic, AuthState, Chat, ChatId, ChatListRef, ConnectionState, FileInfo, Folder, Message, MessageId, TelegramEvent, User, UserId } from "../telegram/types"
 
 /** Telegram-derived state. Mutated only by `reduce`. */
 export interface TelegramState {
@@ -7,12 +7,14 @@ export interface TelegramState {
   meId?: UserId
   users: Record<UserId, User>
   chats: Record<ChatId, Chat>
+  forums: Record<number, boolean>
+  topics: Record<number, Topic[]>
   folders: Folder[]
   /** Loaded history per chat, oldest first, no duplicates. */
   messages: Record<ChatId, Message[]>
   files: Record<number, FileInfo>
   /** Chats whose history is loaded back to the first message. */
-  historyStart: Record<ChatId, boolean>
+  historyStart: Record<string, boolean>
   /** Lists (by `listKey`) whose chats are all loaded. */
   listsComplete: Record<string, boolean>
   /** Chats with unread messages, per list (by `listKey`). */
@@ -28,6 +30,7 @@ export const initialTelegramState = (): TelegramState => ({
   connection: "connecting",
   users: {},
   chats: {},
+  forums: {}, topics: {},
   folders: [],
   messages: {},
   files: {},
@@ -94,9 +97,21 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
     case "user":
       state.users[event.user.id] = event.user
       return
+    case "forum":
+      state.forums[event.groupId] = event.enabled
+      for (const c of Object.values(state.chats)) if (c.groupId === event.groupId) c.isForum = event.enabled
+      return
+    case "topics":
+      state.topics[event.chatId] = event.topics
+      return
+    case "reactions":
+      replaceMessage(state, event.chatId, event.messageId, m => ({ ...m, reactions: event.reactions }))
+      return
     case "chat": {
       const existing = state.chats[event.chat.id]
       state.chats[event.chat.id] = existing ? { ...existing, ...event.chat } : event.chat
+      const chat = state.chats[event.chat.id]!
+      if (chat.groupId) chat.isForum = state.forums[chat.groupId] ?? chat.isForum
       return
     }
     case "chatPatch": {
@@ -130,7 +145,7 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
       reduce(state, { type: "newMessage", message: event.message })
       return
     case "messageEdited":
-      replaceMessage(state, event.chatId, event.messageId, (m) => ({ ...m, editDate: event.editDate }))
+      replaceMessage(state, event.chatId, event.messageId, (m) => ({ ...m, editDate: event.editDate, buttons: event.buttons }))
       return
     case "messageLoaded":
       state.loose[messageKey(event.message.chatId, event.message.id)] = event.message
@@ -143,7 +158,7 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
       return
     case "history":
       mergeMessages((state.messages[event.chatId] ??= []), event.messages)
-      if (event.reachedStart) state.historyStart[event.chatId] = true
+      if (event.reachedStart) state.historyStart[event.topicId ? messageKey(event.chatId, event.topicId) : event.chatId] = true
       return
     case "chatListEnd":
       state.listsComplete[listKey(event.list)] = true

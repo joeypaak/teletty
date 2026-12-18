@@ -1,3 +1,4 @@
+import { MessageExtras } from "./interactions"
 import type { BorderCharacters, Renderable } from "@opentui/core"
 import { For, Match, onCleanup, Show, Switch } from "solid-js"
 import { findMessage, type TelegramState } from "../state/reducer"
@@ -88,6 +89,7 @@ function MessageBody(props: { message: Message; reveal: boolean; album?: Message
       </Show>
       <Show when={label()}>{(l: () => string) => <text fg={theme().muted}>{`[${l()}]`}</text>}</Show>
       <Show when={text()}>{(t: () => FormattedText) => <RichText text={t()} reveal={props.reveal} />}</Show>
+      <MessageExtras message={props.message} width={props.width} />
     </box>
   )
 }
@@ -248,7 +250,7 @@ const bubbleBottom = { ...bubbleBorder, horizontal: "▀" }
 
 /** A one-line plain message, short enough to put the time beside it. */
 function inlineText(m: Message, room: number, time: string): boolean {
-  if (m.content.kind !== "text" || m.replyTo || m.forwardedFrom) return false
+  if (m.reactions?.length || m.buttons?.length || m.content.kind !== "text" || m.replyTo || m.forwardedFrom) return false
   const blocks = splitBlocks(m.content.text)
   const only = blocks[0]
   return blocks.length === 1 && only?.kind === "text" && !only.text.text.includes("\n") && Bun.stringWidth(only.text.text) + 2 + time.length <= room

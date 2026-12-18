@@ -147,3 +147,38 @@ test("file progress", () => {
   const f = { _: "file", id: 3, size: 0, expected_size: 1000, local: { path: "", is_downloading_completed: false, is_downloading_active: true, downloaded_size: 250 }, remote: {} } as unknown as Td.file
   expect(mapFile(f)).toEqual({ id: 3, done: false, size: 1000, downloaded: 250, downloading: true })
 })
+test("forum updates, reaction counts and edited bot keyboards", () => {
+  const update = (u: unknown) => translateUpdate(u as Td.Update)
+  expect(update({ _: "updateSupergroup", supergroup: { id: 8, is_forum: true } })).toEqual([
+    { type: "forum", groupId: 8, enabled: true },
+  ])
+  expect(update({
+    _: "updateMessageInteractionInfo", chat_id: 7, message_id: 1,
+    interaction_info: { reactions: { reactions: [
+      { type: { _: "reactionTypeEmoji", emoji: "🔥" }, total_count: 2, is_chosen: true },
+      { type: { _: "reactionTypePaid" }, total_count: 10 },
+    ] } },
+  })).toEqual([{ type: "reactions", chatId: 7, messageId: 1, reactions: [{ emoji: "🔥", count: 2, chosen: true }] }])
+  expect(update({
+    _: "updateMessageEdited", chat_id: 7, message_id: 1, edit_date: 10,
+    reply_markup: { _: "replyMarkupInlineKeyboard", rows: [[
+      { text: "Run", type: { _: "inlineKeyboardButtonTypeCallback", data: "AA==" } },
+      { text: "Pay", type: { _: "inlineKeyboardButtonTypeBuy" } },
+    ]] },
+  })).toEqual([{ type: "messageEdited", chatId: 7, messageId: 1, editDate: 10, buttons: [[
+    { text: "Run", kind: "callback", data: "AA==" }, { text: "Pay", kind: "unsupported" },
+  ]] }])
+})
+
+test("a shuffled quiz keeps its original option indices and explanation", () => {
+  const formatted = (text: string) => ({ _: "formattedText", text, entities: [] })
+  const content = mapContent({ _: "messagePoll", poll: {
+    question: formatted("Two plus two?"), option_order: [1, 0], total_voter_count: 1,
+    options: ["Three", "Four"].map((s,i) => ({ text: formatted(s), voter_count: i, is_chosen: !!i })),
+    type: { _: "pollTypeQuiz", correct_option_ids: [1], explanation: formatted("2 + 2 = 4") },
+  } } as unknown as Td.MessageContent)
+  expect(content).toMatchObject({ kind: "poll", poll: {
+    quiz: true, order: [1, 0], explanation: "2 + 2 = 4",
+    options: [{ text: "Three", correct: false }, { text: "Four", chosen: true, correct: true }],
+  } })
+})

@@ -1,6 +1,7 @@
+import { messagePreview } from "../state/selectors"
 import { fileURLToPath } from "node:url"
 import { detectUrls, parseMarkdown, toMarkdown } from "./text"
-import type { AuthState, Chat, ChatId, ChatListRef, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, TelegramEvent, TelegramService, TextEntity, User } from "./types"
+import type { Topic, AuthState, Chat, ChatId, ChatListRef, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, TelegramEvent, TelegramService, TextEntity, User } from "./types"
 
 /** Original media made for the demo with ffmpeg's generators (fractals, cellular automata). */
 const assetDir = fileURLToPath(new URL("../../assets/demo/", import.meta.url))
@@ -180,12 +181,25 @@ export class DemoService implements TelegramService {
       [13, [text(5, 13, 3, "Old news from the archive.", 60 * 24 * 30)]],
       [14, [{ ...text(6, 14, 2, "Next book: Snow Crash.", 60 * 24 * 3), forwardedFrom: { kind: "chat", chatId: 13 } }]],
       [15, photoClub()],
+      [16, [
+        { ...text(400, 16, 2, "Welcome to the workshop!", 80), topicId: 1, reactions: [{ emoji: "👍", chosen: false, count: 2 }] },
+        { ...text(401, 16, 3, "", 70), topicId: 1, content: { kind: "poll", poll: {
+          question: plain("Which day works best?"), total: 3, anonymous: true, multiple: false, revote: true, closed: false, quiz: false,
+          options: ["Saturday", "Sunday"].map((text,i) => ({ text, count: i+1, chosen: false })),
+        } } },
+        { ...text(402, 16, 3, "Build assistant", 60), topicId: 1, buttons: [[
+          { text: "Check build", kind: "callback", data: "YnVpbGQ=" },
+          { text: "Docs", kind: "url", url: "https://opentui.com/" },
+        ]] },
+        { ...text(403, 16, 2, "Wallpaper sketches", 45), topicId: 2 },
+      ]],
     ])
     this.chats = [
       chat(10, "Saved Messages", "private", 300, [main]),
       chat(11, "Alice", "private", 200, [main, personal], 0),
       chat(12, "teletty dev", "supergroup", 100, [main]),
       chat(15, "Photo club", "supergroup", 90, [main]),
+      { ...chat(16, "Workshop", "supergroup", 80, [main]), isForum: true },
       chat(13, "Old Channel", "channel", 50, [archive]),
       chat(14, "Book club", "group", 40, [archive], 0),
     ]
@@ -267,8 +281,49 @@ export class DemoService implements TelegramService {
     return false // everything is loaded at once
   }
 
-  async getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number) {
-    const all = this.history.get(chatId) ?? []
+  private forum: Topic[] = [
+    { id: 1, name: "General", unread: 0, closed: false },
+    { id: 2, name: "Design", unread: 0, closed: false },
+  ]
+
+  async topics() { return structuredClone(this.forum) }
+
+  async reactions() { return ["👍", "❤️", "🔥", "🎉", "👀", "👏", "😁", "🤔", "💯", "🤩", "🤝", "⚡"] }
+
+  async react(m: Message, emoji: string, remove: boolean) {
+    const source = await this.getMessage(m.chatId, m.id)
+    const old = source.reactions ?? []
+    const count = (old.find(r => r.emoji === emoji)?.count ?? 0) + (remove ? -1 : 1)
+    const reactions = old.filter(r => r.emoji !== emoji)
+    if (count > 0) reactions.push({ emoji, count, chosen: !remove })
+    this.emit({ type: "reactions", chatId: m.chatId, messageId: m.id, reactions })
+    this.history.set(m.chatId, this.history.get(m.chatId)!.map(x => x.id === m.id ? { ...x, reactions } : x))
+  }
+
+  async vote(m: Message, ids: number[]) {
+    const source = await this.getMessage(m.chatId, m.id)
+    if (source.content.kind !== "poll") return
+    const p = source.content.poll
+    const options = p.options.map((o, i) => ({
+      ...o, chosen: ids.includes(i), count: o.count + Number(ids.includes(i)) - Number(o.chosen),
+    }))
+    const total = p.total + Number(ids.length > 0) - Number(p.options.some(o => o.chosen))
+    const content = { kind: "poll" as const, poll: { ...p, options, total } }
+    this.history.set(m.chatId, this.history.get(m.chatId)!.map(x => x.id === m.id ? { ...x, content } : x))
+    this.emit({ type: "messageContent", chatId: m.chatId, messageId: m.id, content })
+  }
+
+  async callback(_m: Message, _data: string) { return { text: "Build passed" } }
+
+  async searchMessages(query: string, chatId?: number, offset = "") {
+    const hits = [...this.history.values()].flat()
+      .filter(m => (chatId === undefined || m.chatId === chatId) && messagePreview(m).toLowerCase().includes(query.toLowerCase()))
+      .sort((a,b) => b.date - a.date)
+    const start = Number(offset)
+    return { messages: hits.slice(start, start + 30), next: hits.length > start + 30 ? String(start + 30) : undefined }
+  }
+  async getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number, topicId?: number) {
+    const all = (this.history.get(chatId) ?? []).filter(m => !topicId || m.topicId === topicId)
     const older = fromMessageId === 0 ? all : all.filter((m) => m.id < fromMessageId)
     return older.slice(-limit)
   }
@@ -292,15 +347,16 @@ export class DemoService implements TelegramService {
   }
 
   /** Text starting with "/fail" fails to send, to show how failures look. */
-  async sendText(chatId: ChatId, s: string, replyTo?: MessageId) {
+  async sendText(chatId: ChatId, s: string, replyTo?: MessageId, topicId?: number) {
     const m = message(this.nextId++, chatId, ME, detectUrls(parseMarkdown(s)), 0)
+    m.topicId = topicId
     if (replyTo) m.replyTo = { chatId, messageId: replyTo }
     if (s.startsWith("/fail")) {
       this.emit({ type: "messageFailed", oldId: m.id, message: { ...m, failed: "Demo: this message was made to fail" } })
       return
     }
     this.add(m)
-    await this.setDraft(chatId, "")
+    await this.setDraft(chatId, "", undefined, topicId)
   }
 
   async editText(chatId: ChatId, messageId: MessageId, s: string) {
@@ -327,9 +383,12 @@ export class DemoService implements TelegramService {
     }
   }
 
-  async setDraft(chatId: ChatId, s: string, replyTo?: MessageId) {
+  async setDraft(chatId: ChatId, s: string, replyTo?: MessageId, topicId?: number) {
     const draft = s || replyTo ? { text: parseMarkdown(s), ...(replyTo ? { replyTo } : {}) } : undefined
-    this.emit({ type: "chatPatch", chatId, patch: { draft } })
+    if (topicId) {
+      this.forum = this.forum.map(t => t.id === topicId ? { ...t, draft } : t)
+      this.emit({ type: "topics", chatId, topics: await this.topics() })
+    } else this.emit({ type: "chatPatch", chatId, patch: { draft } })
   }
 
   async getMessage(chatId: ChatId, messageId: MessageId) {

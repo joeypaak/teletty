@@ -14,7 +14,7 @@ import type {
   Media,
   Picture,
   RemoteFile,
-  Sticker,
+  Sticker, Reaction, Poll, BotButton,
   FormattedText,
   Message,
   MessageActions,
@@ -232,8 +232,37 @@ export function mapSticker(s: Td.sticker): Sticker {
   return sticker
 }
 
+export function mapReactions(info?: Td.messageInteractionInfo): Reaction[] {
+  return (info?.reactions?.reactions ?? []).flatMap(r => r.type._ === "reactionTypeEmoji"
+    ? [{ emoji: r.type.emoji, count: r.total_count, chosen: r.is_chosen }] : [])
+}
+
+export function mapButtons(markup?: Td.ReplyMarkup): BotButton[][] | undefined {
+  if (markup?._ !== "replyMarkupInlineKeyboard") return
+  return markup.rows.map(row => row.map(({ text, type }): BotButton => {
+    if (type._ === "inlineKeyboardButtonTypeUrl") return { text, kind: "url", url: type.url }
+    if (type._ === "inlineKeyboardButtonTypeCallback") return { text, kind: "callback", data: type.data }
+    return { text, kind: "unsupported" }
+  }))
+}
+
+export function mapPoll(p: Td.poll): Poll {
+  const quiz = p.type._ === "pollTypeQuiz" ? p.type : undefined
+  return {
+    question: mapFormattedText(p.question),
+    options: p.options.map((o, i) => ({
+      text: o.text.text, count: o.voter_count, chosen: o.is_chosen,
+      correct: quiz?.correct_option_ids.includes(i),
+    })),
+    order: p.option_order, resultsVisible: p.can_see_results,
+    total: p.total_voter_count, anonymous: p.is_anonymous, closed: p.is_closed,
+    multiple: p.allows_multiple_answers, revote: p.allows_revoting,
+    restricted: !!p.vote_restriction_reason, quiz: !!quiz, explanation: quiz?.explanation.text,
+  }
+}
 export function mapContent(c: Td.MessageContent): MessageContent {
   if (c._ === "messageText") return { kind: "text", text: mapFormattedText(c.text) }
+  if (c._ === "messagePoll" && c.poll) return { kind: "poll", poll: mapPoll(c.poll) }
   if (c._ === "messageSticker") return { kind: "sticker", emoji: c.sticker.emoji, sticker: mapSticker(c.sticker) }
   const media = mapMedia(c)
   if (media) {
@@ -289,6 +318,9 @@ export function mapMessage(m: Td.message): Message {
   if (m.sending_state?._ === "messageSendingStateFailed") message.failed = m.sending_state.error.message
   if (m.reply_to?._ === "messageReplyToMessage") message.replyTo = { chatId: m.reply_to.chat_id || m.chat_id, messageId: m.reply_to.message_id }
   if (m.forward_info) message.forwardedFrom = mapOrigin(m.forward_info.origin)
+  if (m.topic_id?._ === "messageTopicForum") message.topicId = m.topic_id.forum_topic_id
+  if (m.interaction_info?.reactions) message.reactions = mapReactions(m.interaction_info)
+  if (m.reply_markup) message.buttons = mapButtons(m.reply_markup)
   if (m.edit_date) message.editDate = m.edit_date
   if (m.media_album_id && m.media_album_id !== "0") message.albumId = m.media_album_id
   return message
@@ -323,7 +355,8 @@ export function mapChat(c: Td.chat): Chat {
     lastReadInboxId: c.last_read_inbox_message_id,
     lastMessage: c.last_message ? mapMessage(c.last_message) : undefined,
     positions: c.positions.map(mapPosition),
-    isForum: false, // needs supergroup info; arrives with topics in M4
+    isForum: !!c.view_as_topics,
+    groupId: c.type._ === "chatTypeSupergroup" ? c.type.supergroup_id : undefined,
     photo: mapPhoto(c.photo),
     draft: mapDraft(c.draft_message),
   }
@@ -418,8 +451,12 @@ export function translateUpdate(u: Td.Update): TelegramEvent[] {
       ]
     case "updateMessageSendFailed":
       return [{ type: "messageFailed", oldId: u.old_message_id, message: { ...mapMessage(u.message), failed: u.error.message } }]
+    case "updateSupergroup":
+      return [{ type: "forum", groupId: u.supergroup.id, enabled: u.supergroup.is_forum }]
+    case "updateMessageInteractionInfo":
+      return [{ type: "reactions", chatId: u.chat_id, messageId: u.message_id, reactions: mapReactions(u.interaction_info) }]
     case "updateMessageEdited":
-      return [{ type: "messageEdited", chatId: u.chat_id, messageId: u.message_id, editDate: u.edit_date }]
+      return [{ type: "messageEdited", chatId: u.chat_id, messageId: u.message_id, editDate: u.edit_date, buttons: mapButtons(u.reply_markup) }]
     case "updateChatFolders":
       return [{ type: "folders", folders: u.chat_folders.map((f) => ({ id: f.id, title: f.name.text.text })) }]
     case "updateUnreadChatCount":
