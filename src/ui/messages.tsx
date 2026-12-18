@@ -5,7 +5,6 @@ import type { Chat, Message } from "../telegram/types"
 import { barBorder } from "./borders"
 import { clock, messageBody } from "./format"
 import { peerColor, useTheme } from "./theme"
-import type { BorderCharacters } from "@opentui/core"
 
 /** Classic layout: every message left-aligned with an accent bar (yours in blue). */
 export function MessageList(props: { tg: TelegramState; messages: Message[] }) {
@@ -29,25 +28,8 @@ export function MessageList(props: { tg: TelegramState; messages: Message[] }) {
   )
 }
 
-/** Half-block outline that gives bubbles softly rounded corners; drawn in the bubble color. */
-const bubbleBorder: BorderCharacters = {
-  topLeft: "▗",
-  topRight: "▖",
-  bottomLeft: "▝",
-  bottomRight: "▘",
-  horizontal: " ",
-  vertical: "█",
-  topT: "▄",
-  bottomT: "▀",
-  leftT: "█",
-  rightT: "█",
-  cross: "█",
-}
-const bubbleTop = { ...bubbleBorder, horizontal: "▄" }
-const bubbleBottom = { ...bubbleBorder, horizontal: "▀" }
-
 /**
- * Bubble layout: yours on the right, others on the left, at most ~70% of the width.
+ * Bubble layout: rectangular bubbles, yours on the right, others on the left, at most ~70% of the width.
  * Sender names appear only in groups. The time sits on the last line when it fits.
  */
 export function MessageBubbles(props: { tg: TelegramState; chat: Chat; messages: Message[]; width: number }) {
@@ -69,8 +51,7 @@ export function MessageBubbles(props: { tg: TelegramState; chat: Chat; messages:
         return (
           <box flexDirection="row" justifyContent={m.outgoing ? "flex-end" : "flex-start"} marginTop={sameSender() ? 0 : 1} flexShrink={0}>
             <box flexDirection="column" maxWidth={maxText() + 4} flexShrink={1}>
-              <box height={1} border={["top", "left", "right"]} customBorderChars={bubbleTop} borderColor={bg()} />
-              <box backgroundColor={bg()} paddingLeft={2} paddingRight={2} flexDirection="column">
+              <box backgroundColor={bg()} paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} flexDirection="column">
                 <Show when={showName()}>
                   <text fg={peerColor(m.sender.id)}>
                     <b>{displayName(props.tg, m.sender)}</b>
@@ -95,7 +76,6 @@ export function MessageBubbles(props: { tg: TelegramState; chat: Chat; messages:
                   </box>
                 </Show>
               </box>
-              <box height={1} border={["bottom", "left", "right"]} customBorderChars={bubbleBottom} borderColor={bg()} />
             </box>
           </box>
         )
