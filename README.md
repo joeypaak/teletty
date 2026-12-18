@@ -19,7 +19,7 @@ With API keys from <https://my.telegram.org/apps> in `.env` (see `.env.example`)
 | ------------------ | ------------------ |
 | Alt+↑ / Alt+↓      | Previous/next chat |
 | Click              | Open a chat        |
-| Alt+S, or click ◧  | Show/hide the chat list |
+| Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
 | Alt+L, or click "Bubbles"/"List" | Switch message layout |
 | Alt+W, or click "Wallpaper" | Choose a wallpaper (bubbles) |

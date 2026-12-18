@@ -16,11 +16,11 @@ afterEach(async () => {
 test("the header button hides and shows the chat list", async () => {
   const app = await renderApp()
   setup = app.setup
-  const at = locate(setup.captureCharFrame(), "◧")
+  const at = locate(setup.captureCharFrame(), "<")
   await setup.mockMouse.click(at.x, at.y)
-  await setup.waitForFrame((f) => !f.includes("teletty dev") && f.includes("☰"))
+  await setup.waitForFrame((f) => !f.includes("teletty dev") && f.includes(">"))
   expect(app.saved.at(-1)?.sidebarVisible).toBe(false)
-  const again = locate(setup.captureCharFrame(), "☰")
+  const again = locate(setup.captureCharFrame(), ">")
   await setup.mockMouse.click(again.x, again.y)
   await setup.waitForFrame((f) => f.includes("teletty dev"))
 })

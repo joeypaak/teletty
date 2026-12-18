@@ -84,7 +84,8 @@ export function ChatView(props: ChatViewProps) {
 
   const header = (c?: Chat) => (
     <box flexShrink={0} height={3} flexDirection="row" alignItems="flex-end" paddingRight={1} gap={1}>
-      <HeaderButton label={prefs.sidebarVisible ? "◧" : "☰"} active={prefs.sidebarVisible} onClick={props.onToggleSidebar} />
+      {/* Chevron points where the panel will go: "<" collapses it, ">" brings it back. */}
+      <HeaderButton label={prefs.sidebarVisible ? "<" : ">"} onClick={props.onToggleSidebar} />
       <Show when={c}>
         {(c: () => Chat) => (
           <>
