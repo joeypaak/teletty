@@ -1,31 +1,34 @@
+import { useTerminalDimensions } from "@opentui/solid"
 import { For } from "solid-js"
 import type { ToastKind, UiStore } from "../state/ui"
+import { barBorder } from "./borders"
 import { useTheme, type ThemeToken } from "./theme"
 
 const color: Record<ToastKind, ThemeToken> = { info: "info", success: "success", warning: "warning", error: "error" }
-const icon: Record<ToastKind, string> = { info: "ℹ", success: "✓", warning: "!", error: "✗" }
 
-/** Stack of short notices in the bottom-right corner. Click one to dismiss it. */
+/** Stack of short notices in the top-right corner. Click one to dismiss it. */
 export function ToastHost(props: { ui: UiStore }) {
   const theme = useTheme()
+  const dims = useTerminalDimensions()
   return (
-    <box position="absolute" right={1} bottom={2} zIndex={200} flexDirection="column" alignItems="flex-end" gap={0} maxWidth={60}>
+    <box position="absolute" right={2} top={1} zIndex={200} flexDirection="column" gap={1} width={Math.min(50, dims().width - 4)}>
       <For each={props.ui.toasts()}>
         {(toast) => (
           <box
-            border
-            borderStyle="rounded"
+            border={["left", "right"]}
+            customBorderChars={barBorder}
             borderColor={theme()[color[toast.kind]]}
-            backgroundColor={theme().overlayBg}
-            paddingLeft={1}
-            paddingRight={1}
-            onMouseDown={(e) => {
+            backgroundColor={theme().surfaceHigh}
+            paddingLeft={2}
+            paddingRight={2}
+            paddingTop={1}
+            paddingBottom={1}
+            onMouseUp={(e) => {
               e.stopPropagation()
               props.ui.dismissToast(toast.id)
             }}
           >
-            <text fg={theme().text}>
-              <span style={{ fg: theme()[color[toast.kind]] }}>{`${icon[toast.kind]} `}</span>
+            <text fg={theme().text} wrapMode="word">
               {toast.text}
             </text>
           </box>

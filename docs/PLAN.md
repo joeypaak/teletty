@@ -55,6 +55,9 @@ Out of v1: desktop notifications, typing and online status, voice messages and s
 | Config (Q19) | `~/.config/teletty/config.toml` for settings, keybindings and theme. An in-app settings screen later. |
 | Themes (Q20) | Built-in dark and light themes picked automatically from `renderer.themeMode`, plus custom themes in config. Colors are named tokens so a `terminal` theme (the terminal's 16-color palette, `RGBA.fromIndex`) can be added later. |
 
+### Visual style
+Full-screen and filled, in the spirit of OpenCode's TUI: layered background surfaces instead of box outlines, thick accent bars for focus, selection and message attribution, generous padding, dialogs on a dimmed backdrop. Details in AGENTS.md.
+
 ### OpenTUI first
 Use official OpenTUI components and APIs wherever they exist: `box`, `text`/`span`/`a`, `scrollbox`, `textarea`, `input`, `select`, `code`, `image`, `video`, `Portal`, `@opentui/keymap`, `@opentui/qrcode`, the clipboard API, theme mode and palette detection, selection, and `testRender`.
 
@@ -71,7 +74,7 @@ Use official OpenTUI components and APIs wherever they exist: `box`, `text`/`spa
 
 | Topic | Decision |
 | --- | --- |
-| Tests (Q22) | UI tests use `testRender` with `DemoService` and never touch the network. An opt-in suite runs real TDLib against Telegram's **test servers**. Never automate a real account. **Update (M0):** Telegram disabled the automatic `99966…` test numbers in 2026 ([tdlib/td#3083](https://github.com/tdlib/td/issues/3083)); a test-server account now needs a real phone number registered through an official mobile app. The suite therefore reuses a session logged in once with `bun start --test-dc`. Nightly CI for it is **open** until we decide how to provide that account and session (see open question in the M0 report). |
+| Tests (Q22) | UI tests use `testRender` with `DemoService` and never touch the network. An opt-in suite runs real TDLib against Telegram's **test servers**. Never automate a real account. **Update (M0):** Telegram disabled the automatic `99966…` test numbers in 2026 ([tdlib/td#3083](https://github.com/tdlib/td/issues/3083)); a test-server account now needs a real phone number registered through an official mobile app. The suite therefore reuses a session logged in once with `bun start --test-dc`. Decided (Q44): create a test-server account with the **secondary number** via the official app's debug menu (iOS) or Android beta, log in once with `bun start --test-dc` (after M1), run the suite locally. Nightly CI for it is revisited at M5. |
 | CI (Q40) | GitHub Actions: `bun check` and `bun test` on macOS and Linux for every push and PR. The test-server suite runs nightly. |
 | Versioning (Q40) | 0.x.y, Conventional Commits, `release-please` for the changelog and tags. |
 | Distribution (Q14) | npm (`bunx teletty`, platform TDLib picked automatically) first. Then GitHub Release archives (binary plus `libtdjson`) and a Homebrew tap, built by CI on tag. |

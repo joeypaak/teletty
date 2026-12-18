@@ -1,13 +1,13 @@
 import type { BoxRenderable } from "@opentui/core"
-import { useTerminalDimensions } from "@opentui/solid"
+import { useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { createSignal, For, Show } from "solid-js"
 import type { Overlay, UiStore } from "../state/ui"
 import { useTheme } from "./theme"
 
 /**
  * Renders the overlay stack above the app (docs/PLAN.md: overlay/modal system).
- * Each overlay gets a full-screen hit area; clicking it outside the content closes the overlay.
- * Esc handling lives in the keymap layer registered by <App>.
+ * Dialogs sit on a dimmed backdrop; clicking the backdrop closes them unless the
+ * click ended a text selection. Esc is handled by the keymap layer in <App>.
  */
 export function OverlayHost(props: { ui: UiStore }) {
   return (
@@ -20,11 +20,15 @@ export function OverlayHost(props: { ui: UiStore }) {
 function OverlayLayer(props: { overlay: Overlay; z: number; ui: UiStore }) {
   const theme = useTheme()
   const dims = useTerminalDimensions()
+  const renderer = useRenderer()
   const [size, setSize] = createSignal({ width: 0, height: 0 })
   let backdrop: BoxRenderable | undefined
+  let pressedOnBackdrop = false
 
+  const close = () => props.ui.closeOverlay(props.overlay.id)
   const point = () => (props.overlay.placement === "center" ? undefined : props.overlay.placement)
   const clamp = (v: number, size: number, max: number) => Math.max(0, Math.min(v, max - size))
+  const dismissible = () => props.overlay.dismissOnOutsideClick !== false
 
   return (
     <box
@@ -32,22 +36,45 @@ function OverlayLayer(props: { overlay: Overlay; z: number; ui: UiStore }) {
       position="absolute"
       left={0}
       top={0}
-      width="100%"
-      height="100%"
+      width={dims().width}
+      height={dims().height}
       zIndex={props.z}
       alignItems="center"
       justifyContent="center"
+      backgroundColor={point() ? undefined : theme().backdrop}
       onMouseDown={(e) => {
-        if (e.target === backdrop && props.overlay.dismissOnOutsideClick !== false) {
-          e.stopPropagation()
-          props.ui.closeOverlay(props.overlay.id)
-        }
+        pressedOnBackdrop = e.target === backdrop
+      }}
+      onMouseUp={(e) => {
+        const selecting = !!renderer.getSelection()?.getSelectedText()
+        if (pressedOnBackdrop && e.target === backdrop && !selecting && dismissible()) close()
+        pressedOnBackdrop = false
       }}
     >
       <Show
         when={point()}
         fallback={
-          <box border borderStyle="rounded" borderColor={theme().borderFocused} backgroundColor={theme().overlayBg} padding={1}>
+          <box
+            backgroundColor={theme().surfaceHigh}
+            width={Math.min(props.overlay.width ?? 60, dims().width - 4)}
+            maxHeight={dims().height - 2}
+            paddingLeft={3}
+            paddingRight={3}
+            paddingTop={1}
+            paddingBottom={1}
+            flexDirection="column"
+            gap={1}
+          >
+            <Show when={props.overlay.title}>
+              <box flexDirection="row" justifyContent="space-between">
+                <text fg={theme().text}>
+                  <b>{props.overlay.title}</b>
+                </text>
+                <text fg={theme().muted} onMouseUp={close}>
+                  esc
+                </text>
+              </box>
+            </Show>
             {props.overlay.render()}
           </box>
         }
@@ -57,10 +84,9 @@ function OverlayLayer(props: { overlay: Overlay; z: number; ui: UiStore }) {
             position="absolute"
             left={clamp(p().x, size().width, dims().width)}
             top={clamp(p().y, size().height, dims().height)}
-            border
-            borderStyle="rounded"
-            borderColor={theme().borderFocused}
-            backgroundColor={theme().overlayBg}
+            backgroundColor={theme().surfaceHigh}
+            paddingTop={1}
+            paddingBottom={1}
             onSizeChange={function () {
               setSize({ width: this.width, height: this.height })
             }}

@@ -12,6 +12,10 @@ export interface Overlay {
   id: number
   /** Renders the overlay's content. Placement is handled by the overlay host. */
   render: () => JSX.Element
+  /** Dialog title, shown with a clickable "esc" (centered dialogs only). */
+  title?: string
+  /** Dialog width in cells (centered dialogs only). Default 60. */
+  width?: number
   /** "center" for dialogs, or a cell position for menus (clamped to the screen). */
   placement: "center" | { x: number; y: number }
   /** Close when the user clicks outside the content. Default true. */

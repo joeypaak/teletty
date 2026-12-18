@@ -7,14 +7,11 @@ import { displayName } from "./state/selectors"
 import type { AppStore } from "./state/store"
 import type { UiStore } from "./state/ui"
 import { AuthScreen } from "./ui/auth-screen"
-import { ChatList } from "./ui/chat-list"
-import { Composer } from "./ui/composer"
-import { ConnectionBanner } from "./ui/connection-banner"
-import { Footer } from "./ui/footer"
+import { ChatView } from "./ui/chat-view"
 import { HelpOverlay } from "./ui/help"
 import { bindingsFor, type CommandName } from "./ui/keys"
-import { MessageView } from "./ui/message-view"
 import { OverlayHost } from "./ui/overlay-host"
+import { Sidebar } from "./ui/sidebar"
 import { ThemeProvider, useTheme } from "./ui/theme"
 import { ToastHost } from "./ui/toast-host"
 
@@ -65,7 +62,7 @@ function App(props: AppProps) {
   )
 
   const openHelp = () => {
-    if (!ui.hasOverlay()) ui.openOverlay({ placement: "center", render: () => <HelpOverlay keys={props.keys} /> })
+    if (!ui.hasOverlay()) ui.openOverlay({ placement: "center", title: "Keyboard shortcuts", width: 56, render: () => <HelpOverlay keys={props.keys} /> })
   }
 
   // App-wide commands. Chat navigation is off while a dialog is open.
@@ -87,18 +84,11 @@ function App(props: AppProps) {
   const account = () => (tg.meId !== undefined && tg.users[tg.meId] ? displayName(tg, { kind: "user", id: tg.meId }) : undefined)
 
   return (
-    <box flexDirection="column" width="100%" height="100%" backgroundColor={theme().bg}>
-      <ConnectionBanner state={tg.connection} />
-      <Show when={tg.auth.kind === "ready"} fallback={<AuthScreen state={tg.auth} />}>
-        <box flexDirection="row" flexGrow={1}>
-          <ChatList store={store} width={Math.min(props.config.layout.chatListWidth, Math.floor(dims().width / 2))} />
-          <box flexDirection="column" flexGrow={1}>
-            <MessageView store={store} />
-            <Composer store={store} focused={!ui.hasOverlay()} />
-          </box>
-        </box>
+    <box width={dims().width} height={dims().height} flexDirection="row" backgroundColor={theme().bg}>
+      <Show when={tg.auth.kind === "ready"} fallback={<AuthScreen state={tg.auth} connection={tg.connection} />}>
+        <Sidebar store={store} width={Math.min(props.config.layout.chatListWidth, Math.floor(dims().width / 2))} account={account()} />
+        <ChatView store={store} focused={!ui.hasOverlay()} keys={props.keys} />
       </Show>
-      <Footer keys={props.keys} account={account()} />
       <OverlayHost ui={ui} />
       <ToastHost ui={ui} />
     </box>

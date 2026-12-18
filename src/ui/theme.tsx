@@ -1,28 +1,39 @@
-import { CliRenderEvents, type ColorInput, type ThemeMode } from "@opentui/core"
+import { CliRenderEvents, RGBA, type ColorInput, type ThemeMode } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
 import { createContext, createMemo, createSignal, onCleanup, useContext, type Accessor, type JSX } from "solid-js"
 import type { Config } from "../config/config"
 
 /**
  * Named color tokens. Components only ever use these, never raw colors.
+ *
+ * Surfaces are layered rather than outlined: `bg` (chat area) → `surface` (sidebar)
+ * → `surfaceHigh` (dialogs, toasts) → `input`. Accent bars (`borders.ts`) mark focus.
+ *
  * Values are `ColorInput` (hex string or RGBA) so a future `terminal` theme can use
  * the terminal's own palette via `RGBA.fromIndex()` / `RGBA.defaultForeground()`.
  */
 export interface Theme {
   name: string
   bg: ColorInput
-  panel: ColorInput
-  border: ColorInput
-  borderFocused: ColorInput
+  surface: ColorInput
+  surfaceHigh: ColorInput
+  input: ColorInput
+  /** Dims the app behind dialogs. */
+  backdrop: ColorInput
+  divider: ColorInput
   text: ColorInput
   muted: ColorInput
+  faint: ColorInput
   accent: ColorInput
   selectedBg: ColorInput
   selectedText: ColorInput
+  selectedMuted: ColorInput
+  /** Accent bar on your own messages. */
   outgoing: ColorInput
+  /** Accent bar on others' messages. */
+  incoming: ColorInput
   unreadBadge: ColorInput
   unreadBadgeText: ColorInput
-  overlayBg: ColorInput
   info: ColorInput
   success: ColorInput
   warning: ColorInput
@@ -35,19 +46,23 @@ export const builtinThemes: Record<"dark" | "light", Theme> = {
   dark: {
     name: "dark",
     bg: "#0E1621",
-    panel: "#17212B",
-    border: "#2B3A4A",
-    borderFocused: "#5288C1",
-    text: "#E6EBF0",
-    muted: "#7F91A4",
-    accent: "#6AB2F2",
+    surface: "#17212B",
+    surfaceHigh: "#1F2B38",
+    input: "#1A2531",
+    backdrop: RGBA.fromInts(0, 0, 0, 150),
+    divider: "#253241",
+    text: "#E9EEF3",
+    muted: "#7D8E9F",
+    faint: "#56677A",
+    accent: "#6AB3F3",
     selectedBg: "#2B5278",
     selectedText: "#FFFFFF",
-    outgoing: "#8BD5CA",
+    selectedMuted: "#B9CBE0",
+    outgoing: "#6AB3F3",
+    incoming: "#3A4B5D",
     unreadBadge: "#4FAE4E",
     unreadBadgeText: "#FFFFFF",
-    overlayBg: "#1E2C3A",
-    info: "#6AB2F2",
+    info: "#6AB3F3",
     success: "#4FAE4E",
     warning: "#E5A84D",
     error: "#E5484D",
@@ -55,19 +70,23 @@ export const builtinThemes: Record<"dark" | "light", Theme> = {
   light: {
     name: "light",
     bg: "#FFFFFF",
-    panel: "#F4F4F5",
-    border: "#D5DAE0",
-    borderFocused: "#3390EC",
-    text: "#000000",
-    muted: "#707579",
-    accent: "#3390EC",
+    surface: "#F1F3F5",
+    surfaceHigh: "#FFFFFF",
+    input: "#F4F6F8",
+    backdrop: RGBA.fromInts(0, 0, 0, 90),
+    divider: "#DDE2E7",
+    text: "#0F1419",
+    muted: "#6B7785",
+    faint: "#A0AAB4",
+    accent: "#2A86DB",
     selectedBg: "#3390EC",
     selectedText: "#FFFFFF",
-    outgoing: "#2E8B57",
+    selectedMuted: "#DCEBFB",
+    outgoing: "#3390EC",
+    incoming: "#C9D2DB",
     unreadBadge: "#4FAE4E",
     unreadBadgeText: "#FFFFFF",
-    overlayBg: "#EEF1F4",
-    info: "#3390EC",
+    info: "#2A86DB",
     success: "#2E8B57",
     warning: "#B7791F",
     error: "#D93F3F",

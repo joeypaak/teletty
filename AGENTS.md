@@ -24,6 +24,7 @@ Every product and technical decision is in `docs/PLAN.md`. Read it before changi
 - Use official OpenTUI components and APIs first. Only build what OpenTUI lacks (the list is in docs/PLAN.md).
 - Solid JSX uses `jsxImportSource: @opentui/solid`; `bunfig.toml` preloads `@opentui/solid/preload`. `span` takes colors via `style={{ fg }}`.
 - Colors come from `useTheme()` tokens. Never hardcode colors in components.
+- Visual style (full-screen, OpenCode-like): the root fills the terminal (`useTerminalDimensions()`). Separate areas with layered backgrounds (`bg` → `surface` → `surfaceHigh` → `input`) and padding, not box outlines. Use the thick accent bar (`barBorder` from `src/ui/borders.ts`, `border={["left"]}`) for focus, selection and message attribution. Dialogs sit on the dimmed `backdrop` with a title and a clickable "esc". Truncate with `ellipsize()` from `src/ui/format.ts` (OpenTUI's `truncate` cuts in the middle).
 - Keyboard shortcuts are commands in `src/ui/keys.ts`, bound with `useBindings` from `@opentui/keymap/solid`. Don't use `useKeyboard` for app shortcuts.
 - Mouse first: anything clickable uses `onMouseDown`; every mouse action also needs a keyboard path.
 - No module-level mutable state. Pass stores and services in. (The one exception is TDLib's process-wide init flag in `tdlib/service.ts`.)
