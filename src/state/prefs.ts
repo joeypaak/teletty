@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { createStore } from "solid-js/store"
-import type { ArchiveMode, Config, MessageLayout } from "../config/config"
+import type { ArchiveMode, AvatarMode, Config, ImageMode, MessageLayout } from "../config/config"
 
 /**
  * Choices made inside the app (toggle the sidebar, drag its edge, switch to bubbles,
@@ -9,6 +9,10 @@ import type { ArchiveMode, Config, MessageLayout } from "../config/config"
  * defaults from config.toml, which teletty never rewrites.
  */
 export interface Prefs {
+  /** Absent until explicitly chosen; otherwise follow config.toml. */
+  theme?: string
+  avatars?: AvatarMode
+  images?: ImageMode
   sidebarVisible: boolean
   sidebarWidth: number
   messageLayout: MessageLayout
@@ -33,6 +37,9 @@ export function mergePrefs(defaults: Prefs, saved: unknown): Prefs {
   const p = { ...defaults }
   if (typeof saved !== "object" || saved === null) return p
   const s = saved as Record<string, unknown>
+  if (typeof s.theme === "string" && s.theme.trim()) p.theme = s.theme
+  if (s.avatars === "auto" || s.avatars === "photos" || s.avatars === "initials" || s.avatars === "off") p.avatars = s.avatars
+  if (s.images === "inline" || s.images === "cards") p.images = s.images
   if (typeof s.sidebarVisible === "boolean") p.sidebarVisible = s.sidebarVisible
   if (typeof s.sidebarWidth === "number" && s.sidebarWidth >= SIDEBAR_MIN && s.sidebarWidth <= SIDEBAR_MAX) p.sidebarWidth = Math.round(s.sidebarWidth)
   if (s.messageLayout === "list" || s.messageLayout === "bubbles") p.messageLayout = s.messageLayout

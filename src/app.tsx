@@ -31,6 +31,7 @@ import type { Media, Message, MessageActions } from "./telegram/types"
 import { bindingsFor, formatKey, type CommandName } from "./ui/keys"
 import { OverlayHost } from "./ui/overlay-host"
 import { ResizeHandle } from "./ui/resize-handle"
+import { Settings } from "./ui/settings"
 import { Sidebar } from "./ui/sidebar"
 import { ThemeProvider, useTheme } from "./ui/theme"
 import { ToastHost } from "./ui/toast-host"
@@ -64,7 +65,7 @@ export function Root(props: AppProps) {
   const keymap = createDefaultOpenTuiKeymap(useRenderer())
   return (
     <KeymapProvider keymap={keymap}>
-      <ThemeProvider config={props.config} onWarning={(w) => props.ui.toast("warning", w)}>
+      <ThemeProvider config={{ theme: props.prefs.prefs.theme ?? props.config.theme, themes: props.config.themes }} onWarning={(w) => props.ui.toast("warning", w)}>
         <App {...props} />
       </ThemeProvider>
     </KeymapProvider>
@@ -99,8 +100,9 @@ function App(props: AppProps) {
   const onCaps = (c: TerminalCapabilities) => setCaps(c)
   renderer.on(CliRenderEvents.CAPABILITIES, onCaps)
   onCleanup(() => renderer.off(CliRenderEvents.CAPABILITIES, onCaps))
+  const inlineImages = () => (prefs.images ?? props.config.media.images) === "inline"
   const avatars = (): AvatarDisplay => {
-    const mode = props.config.chat.avatars
+    const mode = prefs.avatars ?? props.config.chat.avatars
     if (mode !== "auto") return mode
     const c = caps()
     return c && (c.kitty_graphics || c.sixel) && c.multiplexer === "none" ? "photos" : "initials"
@@ -226,7 +228,7 @@ function App(props: AppProps) {
 
   /** Click or Alt+O: photos and videos in the viewer (when pictures are on), anything else in its app. */
   const openMedia = (m: Message, media: Media) => {
-    if (props.config.media.images === "inline" && viewable(media)) openViewer(m, media)
+    if (inlineImages() && viewable(media)) openViewer(m, media)
     else void openExternally(media)
   }
   const imageFile = (m: Message) => {
@@ -371,7 +373,7 @@ function App(props: AppProps) {
       const f = tg.files[media.file.id]
       if (f?.downloading) items.push({ label: "Cancel download", run: () => void actions.cancelDownload(media.file.id) })
       else {
-        const inViewer = props.config.media.images === "inline" && viewable(media)
+        const inViewer = inlineImages() && viewable(media)
         items.push({ label: inViewer ? "View" : "Open", hint: "Alt+O", run: () => openMedia(m, media) })
         if (inViewer) items.push({ label: "Open in another app", run: () => void openExternally(media) })
       }
@@ -556,6 +558,15 @@ function App(props: AppProps) {
     ),
   )
 
+  const openSettings = () => {
+    if (ui.hasOverlay()) return
+    ui.openOverlay({
+      title: "Settings", placement: "center", width: 54,
+      onClose: () => { if (!sidebarShown()) endSearch() },
+      render: () => <Settings config={props.config} store={props.prefs} ui={ui} wallpapers={props.wallpapers} />,
+    })
+  }
+
   const openHelp = () => {
     if (!ui.hasOverlay()) ui.openOverlay({ placement: "center", title: "Keyboard shortcuts", width: helpWidth(dims().width), render: () => <HelpOverlay keys={props.keys} /> })
   }
@@ -564,6 +575,7 @@ function App(props: AppProps) {
   useBindings(() => {
     const overlay = ui.hasOverlay()
     const names: CommandName[] = overlay ? ["app.quit", "overlay.close"] : ["app.quit", "app.help"]
+    if (!overlay && tg.auth.kind === "ready") names.push("app.settings")
     if (!overlay && tg.auth.kind === "ready" && searchFocused()) {
       // Typing goes to the search box; ↑/↓/Enter are the results' (bound in the sidebar).
       names.push("search.cancel")
@@ -586,6 +598,7 @@ function App(props: AppProps) {
     return {
       commands: [
         { name: "app.quit", run: quit },
+        { name: "app.settings", run: openSettings },
         { name: "app.help", run: openHelp },
         { name: "overlay.close", run: () => ui.closeOverlay() },
         { name: "chat.next", run: () => actions.moveSelection(1) },
@@ -645,6 +658,7 @@ function App(props: AppProps) {
             prefs={props.prefs}
             width={narrow() ? dims().width : sidebarWidth()}
             account={account()}
+            onSettings={openSettings}
             avatars={avatars()}
             onOpen={(id) => {
               setSearchFocused(false)
@@ -685,7 +699,7 @@ function App(props: AppProps) {
           avatars={avatars()}
           onToggleSidebar={toggleSidebar}
           onPickWallpaper={pickWallpaper}
-          images={props.config.media.images === "inline"}
+          images={inlineImages()}
           onOpenMedia={openMedia}
           onJump={(chatId, id) => void jumpTo(chatId, id)}
           />

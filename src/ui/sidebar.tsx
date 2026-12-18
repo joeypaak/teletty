@@ -40,6 +40,7 @@ interface SidebarProps {
   prefs: PrefsStore
   width: number
   account?: string
+  onSettings: () => void
   avatars: AvatarDisplay
   /** A chat row was clicked. In the narrow layout this also switches to the chat. */
   onOpen: (chatId: ChatId) => void
@@ -198,8 +199,9 @@ export function Sidebar(props: SidebarProps) {
       <box flexShrink={0} flexDirection="row" height={1} paddingLeft={2} paddingRight={2} gap={1}>
         <text fg={tg.connection === "ready" ? theme().success : theme().warning}>●</text>
         <text fg={theme().muted} flexGrow={1} wrapMode="none">
-          {ellipsize(tg.connection === "ready" ? (props.account ?? connectionLabel.ready) : connectionLabel[tg.connection], props.width - 6)}
+          {ellipsize(tg.connection === "ready" ? (props.account ?? connectionLabel.ready) : connectionLabel[tg.connection], props.width - 15)}
         </text>
+        <text fg={theme().accent} flexShrink={0} onMouseDown={props.onSettings}>Settings</text>
       </box>
     </box>
   )

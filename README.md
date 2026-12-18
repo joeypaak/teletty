@@ -42,6 +42,7 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Find or Ctrl+F / Alt+G | Search messages in this chat / across chats. Click a result or use ↑/↓ and Enter to jump. |
 | Right-click a message or Alt+M on a selection | Pick an emoji, open More… for more reactions, vote, or use a bot button. Click a reaction count to toggle it. |
 | Ctrl+K, or click the search box | Search chats, people and @usernames (↑/↓, Enter; Esc clears) |
+| Settings beside your account, or F2 | Change appearance, sidebar and media preferences |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
 | Alt+L, or click "Bubbles"/"List" | Switch message layout |
@@ -87,7 +88,9 @@ base = "dark"
 accent = "#ff79c6"
 ```
 
-Choices you make inside the app (chat list width and visibility, layout, wallpaper, archive row) are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
+Click **Settings** next to your account or press **F2**, even with the sidebar hidden. Use ↑/↓ and Enter or click a setting. **← Settings** or Esc returns from a choice. Selecting a wallpaper switches to bubbles. **Restore defaults…** restores the configuration loaded at startup after confirmation.
+
+Theme, profile pictures, media display, chat list width and visibility, layout, wallpaper and archive row choices are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
 
 ## Writing
 

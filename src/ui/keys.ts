@@ -12,6 +12,7 @@ export interface CommandSpec {
 
 export const commandSpecs = {
   "app.quit": { title: "Quit", group: "General", keys: ["ctrl+q", "ctrl+c"] },
+  "app.settings": { title: "Settings", group: "General", keys: ["f2"] },
   "app.help": { title: "Keyboard shortcuts", group: "General", keys: ["f1"] },
   "overlay.close": { title: "Close dialog", group: "General", keys: ["escape"] },
   "sidebar.toggle": { title: "Show/hide chat list", group: "View", keys: ["alt+s"] },

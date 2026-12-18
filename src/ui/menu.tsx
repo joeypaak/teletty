@@ -1,7 +1,7 @@
 import { useTerminalDimensions } from "@opentui/solid"
 import type { ScrollBoxRenderable } from "@opentui/core"
 import { useBindings } from "@opentui/keymap/solid"
-import { createSignal, For, Show } from "solid-js"
+import { createSignal, For, onMount, Show } from "solid-js"
 import { useTheme } from "./theme"
 
 export interface MenuItem {
@@ -17,9 +17,9 @@ export interface MenuItem {
  * A list of actions: the right-click menu and small choice dialogs. Hover or ↑/↓ to
  * highlight, click or Enter to run. Running an item closes the menu first.
  */
-export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: number; enabled?: boolean; scope?: string }) {
+export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: number; enabled?: boolean; scope?: string; initialIndex?: number; maxRows?: number }) {
   const theme = useTheme()
-  const [active, setActive] = createSignal(0)
+  const [active, setActive] = createSignal(props.initialIndex ?? 0)
   const run = (i: number) => {
     const item = props.items[i]
     if (!item) return
@@ -27,6 +27,7 @@ export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: nu
     item.run()
   }
   const dims = useTerminalDimensions()
+  const maxRows = () => Math.max(1, Math.min(props.maxRows ?? Infinity, dims().height - 11))
   const scope = props.scope ?? 'menu'
   let scroll: ScrollBoxRenderable | undefined
   const move = (d: number) => {
@@ -38,6 +39,9 @@ export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: nu
     if (i < scroll.scrollTop) scroll.scrollTo(i)
     else if (i >= scroll.scrollTop + scroll.height) scroll.scrollTo(i - scroll.height + 1)
   }
+  onMount(() => {
+    if (props.initialIndex) scroll?.afterLayout(() => move(0))
+  })
   useBindings(() => ({
     commands: [
       { name: `${scope}.up`, run: () => move(-1) },
@@ -78,8 +82,8 @@ export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: nu
       </For>
   )
   return (
-    <Show when={props.items.length > dims().height - 11} fallback={<box width={props.width}>{rows()}</box>}>
-      <scrollbox ref={scroll} focusable={false} height={Math.max(1, dims().height - 11)} width={props.width} scrollbarOptions={{ visible: false }}>
+    <Show when={props.items.length > maxRows()} fallback={<box width={props.width}>{rows()}</box>}>
+      <scrollbox ref={scroll} focusable={false} height={maxRows()} width={props.width} scrollbarOptions={{ visible: false }}>
         {rows()}
       </scrollbox>
     </Show>

@@ -33,6 +33,7 @@ function OverlayLayer(props: { overlay: Overlay; z: number; ui: UiStore }) {
   return (
     <box
       ref={backdrop}
+      visible={props.ui.overlays().at(-1)?.id === props.overlay.id}
       position="absolute"
       left={0}
       top={0}
