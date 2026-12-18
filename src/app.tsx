@@ -156,6 +156,7 @@ function App(props: AppProps) {
           <ResizeHandle onResize={(x) => resizeSidebar(x, false)} onDone={() => resizeSidebar(sidebarWidth())} />
         </Show>
         <ChatView
+          width={dims().width - (prefs.sidebarVisible ? sidebarWidth() + 1 : 0)}
           store={store}
           prefs={props.prefs}
           wallpapers={props.wallpapers}

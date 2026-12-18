@@ -3,7 +3,6 @@ import { chatsInList, previewText } from "../state/selectors"
 import type { AppStore } from "../state/store"
 import type { ConnectionState } from "../telegram/types"
 import { Avatar, AVATAR, type AvatarDisplay } from "./avatar"
-import { barBorder } from "./borders"
 import { ellipsize, listTime } from "./format"
 import { useTheme } from "./theme"
 
@@ -24,7 +23,7 @@ export function Sidebar(props: { store: AppStore; width: number; account?: strin
 
   return (
     <box width={props.width} flexShrink={0} height="100%" backgroundColor={theme().surface} flexDirection="column">
-      <box flexShrink={0} height={3} paddingLeft={2} paddingRight={2} paddingTop={1}>
+      <box flexShrink={0} height={2} paddingLeft={2} paddingRight={2} paddingTop={1}>
         <text fg={theme().text}>
           <b>teletty</b>
         </text>
@@ -34,7 +33,7 @@ export function Sidebar(props: { store: AppStore; width: number; account?: strin
         <For each={chats()}>
           {(chat) => {
             const selected = () => chat.id === view.selectedChatId
-            // Row = bar (1) + padding (1 left, 2 right) + avatar and gap; the rest is shared by text and the right-hand item.
+            // Row = padding (2 left, 2 right) + avatar and gap; the rest is shared by text and the right-hand item.
             const inner = () => props.width - 4 - (hasAvatar() ? AVATAR.width + 1 : 0)
             const time = () => (chat.lastMessage ? listTime(chat.lastMessage.date) : "")
             const badge = () => (chat.unreadCount > 0 ? ` ${chat.unreadCount} ` : "")
@@ -44,12 +43,10 @@ export function Sidebar(props: { store: AppStore; width: number; account?: strin
               <box
                 flexDirection="row"
                 gap={1}
-                paddingLeft={1}
+                paddingLeft={2}
                 paddingRight={2}
+                paddingTop={1}
                 paddingBottom={1}
-                border={["left"]}
-                customBorderChars={barBorder}
-                borderColor={selected() ? theme().accent : theme().surface}
                 backgroundColor={selected() ? theme().selectedBg : undefined}
                 onMouseDown={() => void actions.selectChat(chat.id)}
               >

@@ -46,6 +46,8 @@ function WallpaperLayer(props: { wallpaper: Wallpaper; width: number; height: nu
 }
 
 export interface ChatViewProps {
+  /** Columns available to the chat pane (known from the layout, so it's right on the first frame). */
+  width: number
   store: AppStore
   prefs: PrefsStore
   wallpapers: Wallpaper[]
@@ -66,6 +68,8 @@ export function ChatView(props: ChatViewProps) {
   const bubbles = () => prefs.messageLayout === "bubbles"
   const wallpaper = () => (bubbles() ? props.wallpapers.find((w) => w.name === prefs.wallpaper) : undefined)
   const [area, setArea] = createSignal({ width: 0, height: 0 })
+  // Header = sidebar button (3) + avatar (5) + view buttons + padding; the title gets the rest.
+  const titleWidth = () => props.width - 3 - 3 - (props.avatars !== "off" ? 5 : 0) - (bubbles() ? 25 : 12) - 2
 
   const hints = () => {
     const k = (c: CommandName) => props.keys[c][0] && formatKey(props.keys[c][0])
@@ -89,7 +93,7 @@ export function ChatView(props: ChatViewProps) {
             </Show>
             <box flexDirection="column" flexGrow={1} minWidth={0}>
               <text fg={theme().text} wrapMode="none">
-                <b>{ellipsize(c().title, Math.max(8, area().width - 30))}</b>
+                <b>{ellipsize(c().title, Math.max(8, titleWidth()))}</b>
               </text>
               <text fg={theme().muted}>{chatSubtitle(c())}</text>
             </box>
@@ -118,7 +122,9 @@ export function ChatView(props: ChatViewProps) {
       >
         {(c: () => Chat) => (
           <>
-            <box backgroundColor={theme().bg}>{header(c())}</box>
+            <box backgroundColor={theme().bg} flexShrink={0}>
+              {header(c())}
+            </box>
             <box
               flexGrow={1}
               minHeight={0}
@@ -126,7 +132,7 @@ export function ChatView(props: ChatViewProps) {
                 setArea({ width: this.width, height: this.height })
               }}
             >
-              <Show when={wallpaper()}>{(wp: () => Wallpaper) => <WallpaperLayer wallpaper={wp()} width={area().width} height={area().height} />}</Show>
+              <Show when={wallpaper()}>{(wp: () => Wallpaper) => <WallpaperLayer wallpaper={wp()} width={props.width} height={area().height} />}</Show>
               <scrollbox
                 flexGrow={1}
                 zIndex={1}
@@ -138,7 +144,7 @@ export function ChatView(props: ChatViewProps) {
                 contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
               >
                 <Show when={bubbles()} fallback={<MessageList tg={tg} messages={messages()} />}>
-                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={area().width - 4} />
+                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={props.width - 4} />
                 </Show>
               </scrollbox>
             </box>

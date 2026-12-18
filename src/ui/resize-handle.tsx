@@ -17,7 +17,8 @@ export function ResizeHandle(props: { onResize: (x: number) => void; onDone: () 
       width={1}
       height="100%"
       flexShrink={0}
-      backgroundColor={active() || hover() ? theme().accent : theme().divider}
+      // Invisible until hovered (or dragged), so it doesn't draw a line through the layout.
+      backgroundColor={active() || hover() ? theme().accent : undefined}
       onMouseOver={() => {
         setHover(true)
         renderer.setMousePointer("col-resize")
