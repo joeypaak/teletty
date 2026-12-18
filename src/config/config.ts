@@ -7,6 +7,10 @@ export type ArchiveMode = "collapsed" | "expanded" | "hidden"
 export type ImageMode = "inline" | "cards"
 export type MessageLayout = "list" | "bubbles"
 export type AvatarMode = "auto" | "photos" | "initials" | "off"
+/** Code-block highlighting: none, the grammars shipped with teletty, or those plus pinned downloads. */
+export type SyntaxMode = "off" | "bundled" | "extended"
+export const syntaxModes: readonly SyntaxMode[] = ["off", "bundled", "extended"]
+
 
 export const themeNames = {
   dark: "Dark", light: "Light", nord: "Nord", everforest: "Everforest",
@@ -26,7 +30,7 @@ export interface Config {
   theme: string
   themes: Record<string, ThemeOverride>
   layout: { chatListWidth: number; sidebar: boolean; narrowBreakpoint: number }
-  chat: { layout: MessageLayout; wallpaper: string; avatars: AvatarMode }
+  chat: { layout: MessageLayout; wallpaper: string; avatars: AvatarMode; syntax: SyntaxMode }
   chatList: { archive: ArchiveMode }
   media: { images: ImageMode; cacheLimitMb: number }
   /** Command name → key(s). An empty list unbinds the command. */
@@ -37,7 +41,7 @@ export const defaultConfig = (): Config => ({
   theme: "auto",
   themes: {},
   layout: { chatListWidth: 34, sidebar: true, narrowBreakpoint: 80 },
-  chat: { layout: "list", wallpaper: "doodles", avatars: "auto" },
+  chat: { layout: "list", wallpaper: "doodles", avatars: "auto", syntax: "bundled" },
   chatList: { archive: "collapsed" },
   media: { images: "inline", cacheLimitMb: 1024 },
   keys: {},
@@ -114,9 +118,10 @@ export function parseConfig(doc: unknown): LoadedConfig {
   }
   int("layout.narrow_breakpoint", layout.narrow_breakpoint, 40, 300, (n) => (config.layout.narrowBreakpoint = n))
 
-  const chat = section("chat", ["layout", "wallpaper", "avatars"])
+  const chat = section("chat", ["layout", "wallpaper", "avatars", "syntax_highlighting"])
   oneOf("chat.layout", chat.layout, ["list", "bubbles"] as const, (s) => (config.chat.layout = s))
   oneOf("chat.avatars", chat.avatars, ["auto", "photos", "initials", "off"] as const, (s) => (config.chat.avatars = s))
+  oneOf("chat.syntax_highlighting", chat.syntax_highlighting, syntaxModes, (s) => (config.chat.syntax = s))
   if (chat.wallpaper !== undefined) {
     if (typeof chat.wallpaper === "string" && chat.wallpaper) config.chat.wallpaper = chat.wallpaper
     else warn("chat.wallpaper", 'must be a wallpaper name or "none"')

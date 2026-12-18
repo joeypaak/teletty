@@ -1,7 +1,7 @@
-import { fileURLToPath } from "node:url"
-import { addDefaultParsers, parseColor, StyledText, SyntaxStyle, TextAttributes, type TextChunk, type TextRenderable } from "@opentui/core"
+import { parseColor, StyledText, SyntaxStyle, TextAttributes, type TextChunk, type TextRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
-import { createContext, createEffect, createMemo, For, Match, onCleanup, Switch, useContext } from "solid-js"
+import { createContext, createEffect, createMemo, For, Match, onCleanup, Show, Switch, useContext } from "solid-js"
+import type { Syntax } from "../syntax/syntax"
 import { spoilerMask, splitBlocks } from "../telegram/text"
 import type { FormattedText, TextEntity } from "../telegram/types"
 import { barBorder } from "./borders"
@@ -153,38 +153,48 @@ function Paragraph(props: { text: FormattedText; reveal: boolean }) {
   )
 }
 
-// Only use bundled grammars. A message's language tag must never trigger a download.
-addDefaultParsers([{
-  filetype: "python",
-  wasm: fileURLToPath(import.meta.resolve("tree-sitter-python/tree-sitter-python.wasm")),
-  queries: { highlights: [fileURLToPath(import.meta.resolve("tree-sitter-python/queries/highlights.scm"))] },
-}])
+/** Language tag → highlighting. Absent (e.g. in tests of parts), code blocks stay plain. */
+export const SyntaxContext = createContext<Syntax>()
 
-const grammars = new Map([
-  ["py", "python"], ["python", "python"], ["python3", "python"],
-  ["js", "javascript"], ["jsx", "javascript"], ["javascript", "javascript"],
-  ["ts", "typescript"], ["typescript", "typescript"], ["tsx", "typescriptreact"],
-  ["typescriptreact", "typescriptreact"], ["md", "markdown"], ["markdown", "markdown"], ["zig", "zig"],
-])
+function HighlightedCode(props: { source: string; filetype: string }) {
+  const theme = useTheme()
+  const renderer = useRenderer()
+  const style = createMemo(() => {
+    const t = theme()
+    // Base capture groups; OpenTUI falls back from e.g. `keyword.function` to `keyword`.
+    const s = SyntaxStyle.fromStyles({
+      default: { fg: t.text }, keyword: { fg: t.accent, bold: true },
+      string: { fg: t.success }, "string.escape": { fg: t.warning }, "string.special": { fg: t.warning },
+      "string.regexp": { fg: t.warning }, character: { fg: t.success },
+      comment: { fg: t.muted, italic: true },
+      function: { fg: t.link }, constructor: { fg: t.code }, type: { fg: t.code }, module: { fg: t.code },
+      number: { fg: t.warning }, boolean: { fg: t.warning }, constant: { fg: t.code },
+      variable: { fg: t.text }, "variable.builtin": { fg: t.warning },
+      "variable.member": { fg: t.link }, "variable.parameter": { fg: t.text, italic: true },
+      operator: { fg: t.accent }, punctuation: { fg: t.muted }, property: { fg: t.link }, label: { fg: t.accent },
+      tag: { fg: t.accent }, "tag.attribute": { fg: t.link }, attribute: { fg: t.warning },
+      "diff.plus": { fg: t.success }, "diff.minus": { fg: t.error }, "diff.delta": { fg: t.warning },
+      "markup.heading": { fg: t.accent, bold: true }, "markup.strong": { fg: t.text, bold: true },
+      "markup.italic": { fg: t.text, italic: true }, "markup.raw": { fg: t.code },
+      "markup.link": { fg: t.link, underline: true },
+    }, renderer.nativeScene)
+    onCleanup(() => s.destroy())
+    return s
+  })
+  return <code content={props.source} filetype={props.filetype} syntaxStyle={style()} fg={theme().text} wrapMode="char" conceal={false} drawUnstyledText />
+}
 
 function CodeBlock(props: { source: string; language?: string }) {
   const theme = useTheme()
-  const renderer = useRenderer()
-  const filetype = props.language && grammars.get(props.language.toLowerCase())
-  if (!filetype) return <text fg={theme().code} wrapMode="char">{props.source}</text>
-  const style = createMemo(() => {
-    const t = theme()
-    const syntax = SyntaxStyle.fromStyles({
-      default: { fg: t.text }, keyword: { fg: t.accent, bold: true },
-      string: { fg: t.success }, comment: { fg: t.muted, italic: true },
-      function: { fg: t.link }, type: { fg: t.code }, number: { fg: t.warning },
-      boolean: { fg: t.warning }, constant: { fg: t.code }, operator: { fg: t.accent },
-      punctuation: { fg: t.muted }, property: { fg: t.link },
-    }, renderer.nativeScene)
-    onCleanup(() => syntax.destroy())
-    return syntax
-  })
-  return <code content={props.source} filetype={filetype} syntaxStyle={style()} fg={theme().text} wrapMode="char" conceal={false} drawUnstyledText />
+  const syntax = useContext(SyntaxContext)
+  // Extended mode fetches a missing grammar the first time a block needs it; plain code until then.
+  createEffect(() => syntax?.request(props.language))
+  const filetype = createMemo(() => syntax?.filetype(props.language))
+  return (
+    <Show when={filetype()} fallback={<text fg={theme().code} wrapMode="char">{props.source}</text>}>
+      {(ft: () => string) => <HighlightedCode source={props.source} filetype={ft()} />}
+    </Show>
+  )
 }
 
 /** A message's text: paragraphs, code blocks (own background) and quotes (accent bar). */

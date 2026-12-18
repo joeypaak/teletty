@@ -5,6 +5,29 @@
     "": {
       "name": "telegram.tui",
       "dependencies": {
+        "@lumis-sh/wasm-bash": "0.26.8",
+        "@lumis-sh/wasm-c": "0.26.5",
+        "@lumis-sh/wasm-cpp": "0.26.4",
+        "@lumis-sh/wasm-csharp": "0.26.7",
+        "@lumis-sh/wasm-css": "0.26.6",
+        "@lumis-sh/wasm-diff": "0.26.7",
+        "@lumis-sh/wasm-dockerfile": "0.26.5",
+        "@lumis-sh/wasm-go": "0.26.6",
+        "@lumis-sh/wasm-html": "0.26.6",
+        "@lumis-sh/wasm-java": "0.26.5",
+        "@lumis-sh/wasm-json": "0.26.7",
+        "@lumis-sh/wasm-kotlin": "0.26.7",
+        "@lumis-sh/wasm-lua": "0.26.5",
+        "@lumis-sh/wasm-php": "0.26.9",
+        "@lumis-sh/wasm-powershell": "0.26.7",
+        "@lumis-sh/wasm-regex": "0.26.4",
+        "@lumis-sh/wasm-ruby": "0.26.6",
+        "@lumis-sh/wasm-rust": "0.26.7",
+        "@lumis-sh/wasm-sql": "0.26.8",
+        "@lumis-sh/wasm-swift": "0.26.7",
+        "@lumis-sh/wasm-toml": "0.26.4",
+        "@lumis-sh/wasm-xml": "0.26.6",
+        "@lumis-sh/wasm-yaml": "0.26.5",
         "@opentui/core": "^0.9.19",
         "@opentui/keymap": "^0.9.19",
         "@opentui/qrcode": "^0.9.19",
@@ -86,6 +109,52 @@
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.6.0", "", {}, "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=="],
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
+
+    "@lumis-sh/wasm-bash": ["@lumis-sh/wasm-bash@0.26.8", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-fmNL+3aJi2hpb5rFcHFUNd9Yr+KtdN4SbGWVWFBKl25ELiq32ZQ9vSqK533oX7K1GFVC+hcvJI2ZtNXwhZnZcQ=="],
+
+    "@lumis-sh/wasm-c": ["@lumis-sh/wasm-c@0.26.5", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-uspNeFyqZsj4TPx+wSpC7XW8YPXVVkcV5F2ZzL8kVxINRO6rVHIcqXw6linpmLLOKDYSfK3tiLG00F2hBDYpQA=="],
+
+    "@lumis-sh/wasm-cpp": ["@lumis-sh/wasm-cpp@0.26.4", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-TSUmApKkdI1fToWqSpdLGS8IOtMqqq+v/HXqrhD62hXeZbGBiY2zJ1cLV/+NHwccpX5KZ1lQcYVripotlY99Vg=="],
+
+    "@lumis-sh/wasm-csharp": ["@lumis-sh/wasm-csharp@0.26.7", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-SpvNMGOSetmxEeYdUr/m3EjXqZbXOP0jERtdMWPZw8e5KaNCppb8aJ+tDxzCvsn8v2UAVLyZYmItNA1spQ2v+g=="],
+
+    "@lumis-sh/wasm-css": ["@lumis-sh/wasm-css@0.26.6", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-SjtON6QnUJC4gX5MOVP2uMOgK8DE8fRgXDK1ImVsTwewOOnBbq2/0KtGBl0gT4+k+65BsR3i+X5za9B5tvXlqQ=="],
+
+    "@lumis-sh/wasm-diff": ["@lumis-sh/wasm-diff@0.26.7", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-+JEUnr1mW8V3r7KA//5PxJW9neT8RUDf2bcZJMYdRgrINGfwExGl99AeNW0cYgNTZfkkZs4QPxQqD0gfi2RTSg=="],
+
+    "@lumis-sh/wasm-dockerfile": ["@lumis-sh/wasm-dockerfile@0.26.5", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-QxZ3SN5aeRZ2OBlSf2lsxqRLeqpUI//BfUiojPnMqwbrgF857yLTpKIr5cKKIcQL5xVeqpdykX5XxHRQKGPgSw=="],
+
+    "@lumis-sh/wasm-go": ["@lumis-sh/wasm-go@0.26.6", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-9NDiEXQAeCb0kL93EjpqY+TuUFQbadR0GDOPQ73C6CNXMXbXMAtjeqA3YDqazDRmQVlstGuTb0rrOmh8q7Glmw=="],
+
+    "@lumis-sh/wasm-html": ["@lumis-sh/wasm-html@0.26.6", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-H0Cdoj/XDsRHe3Pu2d3guoQTfgKQqXU5jnXtsnxfnkgtRCAB9/mBf6ugy6Oppkz2DdtixJb9tgnBVJ06Wgal/A=="],
+
+    "@lumis-sh/wasm-java": ["@lumis-sh/wasm-java@0.26.5", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-aZvC82UsHtKxc1qWJg0S4XlBcJKitret/Dlb99oEX7v4jYvjSy919QO9chpwRQAC7I9B4VI+dBokIkEQJdAwag=="],
+
+    "@lumis-sh/wasm-json": ["@lumis-sh/wasm-json@0.26.7", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-QJCp7883oLEgsVCxAAcY/oIgOfzgV75VnY0HWBdiASXiFW/m2/W8SPjd1MurIB/XbXLFXXxJusNXoT3aVQ1DKg=="],
+
+    "@lumis-sh/wasm-kotlin": ["@lumis-sh/wasm-kotlin@0.26.7", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-Aty+eL2nOlY9Rt/MWNlBMYQMP7T/4a6gtckxn7xUJwi82Fr3AMyNRe/DJ7fnQ6SfiKQnw22wF2SfNR6U0raqrw=="],
+
+    "@lumis-sh/wasm-lua": ["@lumis-sh/wasm-lua@0.26.5", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-RHHmyzc/3yLVGEK/pJFAPeNjQ3+WKRBWnj1KX/0+NE8CrkbimzdQxNS5czbyLMQr+zR6owVPmELDAvDM9TIkww=="],
+
+    "@lumis-sh/wasm-php": ["@lumis-sh/wasm-php@0.26.9", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-109LlFho35qaUhJ9Dk/I4HRRivR4W832F0x20F4+IeIiIcn8xFz3Lk8kEhyt54LAyqAMihnxY25DaOflG8J2uw=="],
+
+    "@lumis-sh/wasm-powershell": ["@lumis-sh/wasm-powershell@0.26.7", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-JHTbnvND5PTwetyfIC34zFQYpsWP6wD88Ru3fE0XnZJ51RUUbO7MnCmkHnBtfr4Ce3B4p9QkNCnaEbwX8tQ8+g=="],
+
+    "@lumis-sh/wasm-regex": ["@lumis-sh/wasm-regex@0.26.4", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-zjdAj7oOv/NirB2FMWPqGWj3uVKunWB1gBrCJIF2VYeSXC5Sz9U7Vcp6ppbWLeKg382xJZ3iuV9mKNB0ZdLkUA=="],
+
+    "@lumis-sh/wasm-ruby": ["@lumis-sh/wasm-ruby@0.26.6", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-B7AEHcnT4v3CbatfxAoV8viZyLbgTI3JgwlgbMTajVkGmJ9D+iwCfe24PSCFqPEki6K/PK0b0nyhc1w5DA82AQ=="],
+
+    "@lumis-sh/wasm-rust": ["@lumis-sh/wasm-rust@0.26.7", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-zuV3WtKUoE9ISKL/FsskopJSr7NP+4XsCffuh8BCym6d9uImjabj9aNEKbWPQF53nkCI66hFV4O7reBNJlufcQ=="],
+
+    "@lumis-sh/wasm-sql": ["@lumis-sh/wasm-sql@0.26.8", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-h/buz7dkqIxFGdTnpwnAbAMai2tKo27dO629zf8YHe0HTsh10noGqaiz6sdMCgZ05Tqd6JU4kBoFRyE5PPJNFg=="],
+
+    "@lumis-sh/wasm-swift": ["@lumis-sh/wasm-swift@0.26.7", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-JhwJ5FEyxSg43dV8DekILFfI4KV3mXKu4E25EUpGbgQxVkXf9krTQmrwdp/W3+l6O63nJ2tdSLCgNlUpNrAFWw=="],
+
+    "@lumis-sh/wasm-toml": ["@lumis-sh/wasm-toml@0.26.4", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-SyPizFXRGk/MQIUu0ct6FkhAQ10oLHIY2+rjynyu3G6BYQTyK3nv7VDGfTdqQ12tYeGciSEoyMJXpoDm6iKfhg=="],
+
+    "@lumis-sh/wasm-xml": ["@lumis-sh/wasm-xml@0.26.6", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-fqrRyyazS8WAMhC2E2d+/c4NaxcwnTXVxHanfqC/5Mt2CtIZfeIPftZrXMuVP04v49+K7UOC/Y5IY8OB5LtpjQ=="],
+
+    "@lumis-sh/wasm-yaml": ["@lumis-sh/wasm-yaml@0.26.5", "", { "peerDependencies": { "@lumis-sh/lumis": ">=0.9.0" }, "optionalPeers": ["@lumis-sh/lumis"] }, "sha512-bcQtfw3AvM/zDhYf5jAmyDDYZ5EBxkzx/CME1Mn3iBNxRbF/D1Nfi0aT8GxOZH1UJHsSz2mxlE1vJ1/GdiiCcA=="],
 
     "@opentui/core": ["@opentui/core@0.9.19", "", { "dependencies": { "bun-ffi-structs": "0.3.1", "diff": "9.0.0", "string-width": "7.2.0" }, "optionalDependencies": { "@opentui/core-darwin-arm64": "0.9.19", "@opentui/core-darwin-x64": "0.9.19", "@opentui/core-linux-arm64": "0.9.19", "@opentui/core-linux-arm64-musl": "0.9.19", "@opentui/core-linux-x64": "0.9.19", "@opentui/core-linux-x64-musl": "0.9.19", "@opentui/core-win32-arm64": "0.9.19", "@opentui/core-win32-x64": "0.9.19" }, "peerDependencies": { "web-tree-sitter": "0.25.10" } }, "sha512-XVQYdAZbydaaeROy8Esr0JzfuPDBq90/Cf5xswbh5vd9zFy+gFasMRQpsp3s0z6I5mL91AZ/XCj0TFm8SgaUww=="],
 

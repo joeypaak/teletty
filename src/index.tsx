@@ -12,6 +12,7 @@ import { createFileLogger } from "./log"
 import { createPrefsStore, loadPrefs, prefsFromConfig, savePrefsTo } from "./state/prefs"
 import { createAppStore } from "./state/store"
 import { createUiStore } from "./state/ui"
+import { createSyntax } from "./syntax/syntax"
 import { DemoService } from "./telegram/demo"
 import { TdlibService } from "./telegram/tdlib/service"
 import type { TelegramService } from "./telegram/types"
@@ -38,6 +39,11 @@ const userWallpapers = loadUserWallpapers(paths.wallpaperDir)
 warnings.push(...userWallpapers.warnings)
 const wallpapers = [...builtinWallpapers, ...userWallpapers.wallpapers.filter((w) => !builtinWallpapers.some((b) => b.name === w.name))]
 const prefs = createPrefsStore(loadPrefs(paths.preferencesFile, prefsFromConfig(config)), savePrefsTo(paths.preferencesFile))
+const syntax = createSyntax({
+  cacheDir: join(paths.cacheDir, "syntax"),
+  mode: () => prefs.prefs.syntax ?? config.chat.syntax,
+  log,
+})
 
 async function createTelegram(): Promise<TelegramService> {
   const creds = readCredentials()
@@ -95,5 +101,6 @@ await render(() => (
       wallpaperDir={paths.wallpaperDir}
       keys={bindings.keys}
       warnings={warnings}
+      syntax={syntax}
     />
   ), renderer)

@@ -19,6 +19,7 @@ Every product and technical decision is in `docs/PLAN.md`. Read it before changi
 - `src/state/compose.ts`: the message box's state (text, reply, edit, selected message, revealed spoilers).
 - `src/ui/`: components. `theme.tsx` holds the color tokens, `keys.ts` the shortcut table, `overlay-host.tsx` the dialogs, `toast-host.tsx` the toasts, `messages.tsx` the list and bubble layouts, `wallpapers.ts` ASCII-art wallpapers, `avatar.tsx` profile pictures with an initials fallback, `rich-text.tsx` TDLib entities → styled text, `auth-screen.tsx` QR/phone login, `folder-tabs.tsx` the folder bar, `secret-input.tsx` the masked password field, `composer.tsx` the message box, `menu.tsx` menus and choice dialogs, `chat-picker.tsx` Ctrl+K search and the forward picker, `open.ts` opening links and files, `media.tsx` photos, videos, GIFs, files and albums, `media-viewer.tsx` the pop-up photo and video viewer.
 - `src/config/`: XDG paths, `config.toml` parsing, API credentials, keychain database key.
+- `src/syntax/`: code-block Tree-sitter grammar catalog (`catalog.ts`, pinned `extended.json`) and lazy loader/downloader (`syntax.ts`).
 - `assets/demo/`: original media for the demo's "Photo club" chat (made with ffmpeg generators).
 - `src/log.ts`: file logger. Nothing may write to stdout/stderr while the UI runs.
 

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { createStore } from "solid-js/store"
-import type { ArchiveMode, AvatarMode, Config, ImageMode, MessageLayout } from "../config/config"
+import { syntaxModes, type ArchiveMode, type AvatarMode, type Config, type ImageMode, type MessageLayout, type SyntaxMode } from "../config/config"
 
 /**
  * Choices made inside the app (toggle the sidebar, drag its edge, switch to bubbles,
@@ -13,6 +13,7 @@ export interface Prefs {
   theme?: string
   avatars?: AvatarMode
   images?: ImageMode
+  syntax?: SyntaxMode
   sidebarVisible: boolean
   sidebarWidth: number
   messageLayout: MessageLayout
@@ -40,6 +41,7 @@ export function mergePrefs(defaults: Prefs, saved: unknown): Prefs {
   if (typeof s.theme === "string" && s.theme.trim()) p.theme = s.theme
   if (s.avatars === "auto" || s.avatars === "photos" || s.avatars === "initials" || s.avatars === "off") p.avatars = s.avatars
   if (s.images === "inline" || s.images === "cards") p.images = s.images
+  if ((syntaxModes as unknown[]).includes(s.syntax)) p.syntax = s.syntax as SyntaxMode
   if (typeof s.sidebarVisible === "boolean") p.sidebarVisible = s.sidebarVisible
   if (typeof s.sidebarWidth === "number" && s.sidebarWidth >= SIDEBAR_MIN && s.sidebarWidth <= SIDEBAR_MAX) p.sidebarWidth = Math.round(s.sidebarWidth)
   if (s.messageLayout === "list" || s.messageLayout === "bubbles") p.messageLayout = s.messageLayout

@@ -1,0 +1,1005 @@
+[
+ {
+  "id": "angular",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-angular",
+  "version": "0.26.7",
+  "integrity": "sha512-6XySrFRHwGMXGHYoghCbEDjex+kIsXtZlrombA5BGTekwP8j78Vib17AYyWpTywOMwAnGv3fCn7GZNbjRzyzWA==",
+  "wasm": "tree-sitter-angular.wasm",
+  "wasmSha256": "3e2b8e9c4ad0760c5bf1e084b9b5321428a8fb76111d5fcf06026b3ea04790b5",
+  "querySha256": "79d92965d08987f4c576ac59b3dc267b9a3401ff18bb04a99a990221346898fd",
+  "size": 141569
+ },
+ {
+  "id": "arduino",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-arduino",
+  "version": "0.26.5",
+  "integrity": "sha512-T/0aMtqy4KoczYercFl7DRBES4aN0XHZRuFujAf0J07SxqozzOo5iqCHsM6HignQ/NsCecVKGly0SlX2ewSWSg==",
+  "wasm": "tree-sitter-arduino.wasm",
+  "wasmSha256": "f928afdb7ebdfcdc72e3a63dbddc7f408ef58de95e89c392a7781ceae58c8422",
+  "querySha256": "172f8d2ecfe90c2b16d9a1632c87ea69a2df905c0b39c7c42dd883321783ec84",
+  "size": 3541520
+ },
+ {
+  "id": "asm",
+  "aliases": [
+   "assembly"
+  ],
+  "package": "@lumis-sh/wasm-asm",
+  "version": "0.26.6",
+  "integrity": "sha512-jqKyuPOtr/IDoL6CCCHiSL3wKB2ltfWXK+CiFW+2FZwf3VPTd9HXd61U9WEU95hIeNHFUb4P1cWaWdHumJ+RGA==",
+  "wasm": "tree-sitter-asm.wasm",
+  "wasmSha256": "743ec0e01cdc8cf37d2533002decb1f3a9e47ea3a8d83d197430a850874e2829",
+  "querySha256": "b444e194e96e801ba3d5d40e8552abc0f311871e3db383992f42d6e320f77898",
+  "size": 27819
+ },
+ {
+  "id": "astro",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-astro",
+  "version": "0.26.5",
+  "integrity": "sha512-OluAXxEPnF1F0WoyFr8rHcgqJ75hLlJyRdkjKJmoMb4UKXbU6dnaCKR9GwzlC9X2P/B9Joe6P1OXU6SDCFDF6Q==",
+  "wasm": "tree-sitter-astro.wasm",
+  "wasmSha256": "01a6d1a90c1f15d995c26ac00148ee6d0d29842a8474f7dd205fd420ed75fc3d",
+  "querySha256": "ce951ce3ff4a19bc199bb5ab24391c67d7fdb6bba7575fbeacdc7735182886d5",
+  "size": 28358
+ },
+ {
+  "id": "bend",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-bend",
+  "version": "0.26.0",
+  "integrity": "sha512-XuBXYzAm5Aubh2ltVtgawK0w78ctHAnMQN6Hm5wP1Uf/3kjNDmCYLiK+j7PS6W/a9lNWdedc3ZhlHNSrTkIk+w==",
+  "wasm": "tree-sitter-bend.wasm",
+  "wasmSha256": "6fe4c72fd5babad15b71bf83efcdec8961dabb854cb47889d90feb57c6f54ede",
+  "querySha256": "a41efa4afbe1daf36111cb44719178a064ed37cfc0052051aa840e01ac5d6bcf",
+  "size": 204245
+ },
+ {
+  "id": "bicep",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-bicep",
+  "version": "0.26.4",
+  "integrity": "sha512-VJMAigl51S0LoU3Oynh0pBT6gAV3T9DLuH46ku6cd7epsuq5JPC9EwLMPeTtopwnx7Cxk/SlNtHp5dE4rZujvw==",
+  "wasm": "tree-sitter-bicep.wasm",
+  "wasmSha256": "34e02b4b1f830fd421703dd549253fe4d9816646db848175e3e7debf32d5d028",
+  "querySha256": "57f34c374b1aed1772e86b9397fd1ea6cc230d25d550c0f16b86bf178d523046",
+  "size": 149533
+ },
+ {
+  "id": "caddy",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-caddy",
+  "version": "0.26.6",
+  "integrity": "sha512-aceJMBM0LRvNlA+M4jpsivu0zz1evoUt10sLfJxgf4SwNYgmQ/3tdBveiCZP/rsKQ1PZmQnPz8mgM7Xtq11rKw==",
+  "wasm": "tree-sitter-caddy.wasm",
+  "wasmSha256": "f51ffc912618f023a77f302681d712b764aacb140f46895488cf3861249378d9",
+  "querySha256": "121e1414bda299ae71b4ce03b1b4db7e3f52c4d1790833a3051d7b9ade280e4b",
+  "size": 49971
+ },
+ {
+  "id": "carve",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-carve",
+  "version": "0.26.4",
+  "integrity": "sha512-IbQvXJhp81Y78HLHFSUFbT1XxpsuqmbRFHRk9cUbPx6lpBgnx4yOHc47TCpG0HEqqM3tW8wC4xFRQ1P8beY+2Q==",
+  "wasm": "tree-sitter-carve.wasm",
+  "wasmSha256": "a5c8027783019f499fe837be4507e6cd140dec8c1833eb5de4d5d1e4b7f20f1b",
+  "querySha256": "61d238dada11e69d6316fb53e6195abaef77284688c4a669350c87afa1af2c47",
+  "size": 5788503
+ },
+ {
+  "id": "clojure",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-clojure",
+  "version": "0.26.5",
+  "integrity": "sha512-XBfV6AWhplZLJxfEcudPaKKien/lCUO1rHuLkOtJeO6jyJxzM8wiczw+b3NLKCSCZUsI7BobNCwmDZJJItzDaw==",
+  "wasm": "tree-sitter-clojure.wasm",
+  "wasmSha256": "cfef76a636492fb3c688087e35052b68a19e863726d8312735800176ab0679da",
+  "querySha256": "124f9e66e53c9279b9f0c7b390aafb2dcdc7c9470a56612ef8f554ba26c9d278",
+  "size": 92541
+ },
+ {
+  "id": "cmake",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-cmake",
+  "version": "0.26.8",
+  "integrity": "sha512-4OnqQSAD6gZbtXftYNR45YDTCRMyMcjPMIMlKKl4z+LZCFQ0WedSqv684pIWFSjFRwSUDl7AA6Zd+BMa69ojxw==",
+  "wasm": "tree-sitter-cmake.wasm",
+  "wasmSha256": "ba7821cf6ee2d1a95dd0737a1a68eb226e7ad42c24d56429e1c3721140e1c6bc",
+  "querySha256": "be952292eed52aa2ce259911734d80aee62b7ca3e45847165e82352c18f7ea6a",
+  "size": 79690
+ },
+ {
+  "id": "commonlisp",
+  "aliases": [
+   "cl"
+  ],
+  "package": "@lumis-sh/wasm-commonlisp",
+  "version": "0.26.6",
+  "integrity": "sha512-CtV4xSkSjmCmZ2WmCu5jZet+pFrWmOB514TBYnXdwbUnjCg0K/3ebiSHJCz3bQ0ybl4ZjgQC8SnFYc4evoFJfw==",
+  "wasm": "tree-sitter-commonlisp.wasm",
+  "wasmSha256": "a3c6d0cb7ec6b00a37a7ab41602eb0800b2a3b64f9f8ee5c5ed3c857c3e078d1",
+  "querySha256": "15258d3ddd7899270f0aaf31b2738fdee22adfdfe68f2fbf37795c260e2e9e4b",
+  "size": 802301
+ },
+ {
+  "id": "csv",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-csv",
+  "version": "0.26.4",
+  "integrity": "sha512-s/hyEU3hnp7+iN7rDpMG0wo8ylzo1Jnf9Hx/dYA2oWV1sEbOZND+tQSUaQsKkbaeN4R4mRjmV5mbjvw1Md9e0Q==",
+  "wasm": "tree-sitter-csv.wasm",
+  "wasmSha256": "1f6d3c31883c1f6432fa7362d84532d5fc102fd450177a36ab7dcd45025a2396",
+  "querySha256": "7407e6f89162c1fab13c0bab7a3127b1ec8f160e642907eee86b4be7f0319013",
+  "size": 7393
+ },
+ {
+  "id": "d",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-d",
+  "version": "0.26.5",
+  "integrity": "sha512-QdsInf+04S4jI8Xi0oA/oHUSVQCgI5cEtmwi5oNUtyYk1lUOidbdsQb3KQDQ2Gs4yRWe6c0xGlWDJId5aVAPuQ==",
+  "wasm": "tree-sitter-d.wasm",
+  "wasmSha256": "33d93909bbba9dff3a860bdc6071c3599511ce9a717b93125373a9fa388a75c3",
+  "querySha256": "23cb34c0fd40985ef3b85151052f9cce773fa06773b4cc673f4e58782bac99d6",
+  "size": 3850204
+ },
+ {
+  "id": "dart",
+  "aliases": [
+   "flutter"
+  ],
+  "package": "@lumis-sh/wasm-dart",
+  "version": "0.26.8",
+  "integrity": "sha512-crdpa0dXeP3y4s4oxclXhSnkpzFww28TxjmwAdMMSTiQ/QVb5QCFEWa2BEU1ft5QduWhpczc/PPJ8daxK5EaSw==",
+  "wasm": "tree-sitter-dart.wasm",
+  "wasmSha256": "a2e3614410c88153dfc22b40b8e324c6b50d0bccbd72aae6ad7baed0b009e9f4",
+  "querySha256": "82a14fc60f28919f102a005c707884b6d7aa81da2c9308055b41c84c4f28463f",
+  "size": 1203430
+ },
+ {
+  "id": "dot",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-dot",
+  "version": "0.26.4",
+  "integrity": "sha512-+Tvl2iaK2Gpt0mB/G1/YYjAGtyUsANYjPbUZN5XapTjG62/VoRhklet8wxdMuYS42AEg9u4YTzZdfAuUGKYyRQ==",
+  "wasm": "tree-sitter-dot.wasm",
+  "wasmSha256": "0bbd16b235a63774aaa41789bbd441ce8440ed33570ef61f60e9843f37c4dbf4",
+  "querySha256": "2b489931e2cea0c5f464d5fdc582529439bbf888bfc2ab585d203ff8ef23a37c",
+  "size": 27903
+ },
+ {
+  "id": "editorconfig",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-editorconfig",
+  "version": "0.26.5",
+  "integrity": "sha512-n1RH4XvAt60d0GeEODit3o9igEVJuisLOkSpIO4V+gBkFVtKcXP3KvwhKt8tkh4M0uLoNbha6C6yo6TyYVuC9g==",
+  "wasm": "tree-sitter-editorconfig.wasm",
+  "wasmSha256": "fa67a3a12b78d1c6ffb685defdd6351b3bd3848d543a14df3d1f3a1486342b7a",
+  "querySha256": "767b5e275ea30282fffe8c74108e97af6183e52423b0645ae3e5ff72015c6cd5",
+  "size": 11196
+ },
+ {
+  "id": "eex",
+  "aliases": [
+   "leex"
+  ],
+  "package": "@lumis-sh/wasm-eex",
+  "version": "0.26.4",
+  "integrity": "sha512-1zG8yv2tI0jkiE6iD+4cCW3zSB+ybnDDFzTw2u3paEgcM7dEC1IpNgTc1L2Gu6ZfCMVsCwWbq4RlpgXslRS7oA==",
+  "wasm": "tree-sitter-eex.wasm",
+  "wasmSha256": "730ffe7ccfe798cd3f90a89d33fd3a224221bf783c935e0574829b8b07df3195",
+  "querySha256": "249a6c0c96db6b2e09c5e78a4d59d249c8a68ca8efcd32e01966f1dc2ff4607c",
+  "size": 7620
+ },
+ {
+  "id": "elixir",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-elixir",
+  "version": "0.26.11",
+  "integrity": "sha512-4jfAS0MTzoTHWDSixXU8jjou82alk6MWtp8ws9GYLStSdBMXq7HYPMyiSizjIJMtSKkPc7c3craSIDXNn1KSzw==",
+  "wasm": "tree-sitter-elixir.wasm",
+  "wasmSha256": "26353341131cbbcfd594637223016d7c4a596072205e1f177d495bff4af2c6c0",
+  "querySha256": "f9f6621105b7f0ca0d21780ceec67dc96c85605aa64c627a47fc0f45e34ffa00",
+  "size": 1644961
+ },
+ {
+  "id": "elm",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-elm",
+  "version": "0.26.5",
+  "integrity": "sha512-MkagkOirYrVSUUaZ7HY4W7r74WvK8mOlbyZBmmQYAJFzfjFBRDHkIXpuVnk7DCwu/qTqwKAP2KjA0tFNd9uiJw==",
+  "wasm": "tree-sitter-elm.wasm",
+  "wasmSha256": "3472c213bb6f3c7e78fd8933c50dd59b49948617168251da28e9a70b15f98f52",
+  "querySha256": "a5ea7c9396a961a36f22af9590d0dcead49a3306f5b432c2f792f6031019c7ea",
+  "size": 185687
+ },
+ {
+  "id": "embedded-template",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-embedded-template",
+  "version": "0.26.5",
+  "integrity": "sha512-ynJHZT4lFhGh08RfFaRKXh0kNNJTHf0pAg15JYzaAyVM+T4pgAqrLHOhMAK1YZv3lYYXNKs+0jJUY5Nkkh7dfA==",
+  "wasm": "tree-sitter-embedded-template.wasm",
+  "wasmSha256": "1d49621369e797d2be46c80fdff124cc4e4aee958518c6e87f235038563e4e84",
+  "querySha256": "6759551f55a89e319279e4e7a33da963ab00e724b5c42f32c800f4583256ec01",
+  "size": 6408
+ },
+ {
+  "id": "erlang",
+  "aliases": [
+   "erl-sh",
+   "erlang-repl"
+  ],
+  "package": "@lumis-sh/wasm-erlang",
+  "version": "0.26.10",
+  "integrity": "sha512-lcOlvB04I0pPPx+2FaOAMbdzodbCxRWwzzhNuuZmSxolDoq6vNIBGE/YXqftZoFAAtsH+ktR1PNpaucMGaSZkA==",
+  "wasm": "tree-sitter-erlang.wasm",
+  "wasmSha256": "32b6c399c26d42d47faffce01d573db24514992a333baedba409e7e9928373aa",
+  "querySha256": "081f256659df8c26e62926f20efbf710be697013ae04221a10554a54f9a24454",
+  "size": 551763
+ },
+ {
+  "id": "fish",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-fish",
+  "version": "0.26.4",
+  "integrity": "sha512-5+PZJUJS4/EdORdU645dFQaLdHHwtNzl4Kabu60DBlLhzYhuESUweocdc1rP/I1cnp3SBHHjYqUVlc2tGnCgJw==",
+  "wasm": "tree-sitter-fish.wasm",
+  "wasmSha256": "4d7f9995b8cefb2fb68adf6bcc73de05e1cddb5b48569f2e840d04ea7f78d0a9",
+  "querySha256": "0f91827f78dbc7dccd062c4d7cca4e2c604bc08111bdc7b8e0638dae122a8f28",
+  "size": 79370
+ },
+ {
+  "id": "fortran",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-fortran",
+  "version": "0.26.5",
+  "integrity": "sha512-PbMI5RZ8On47oAh4223rNqcmAWHhqDXhAFXWM6ldpjB/CEvh8Gr/9GRA7fySBHv4VKmtBYrNeAI/+uK8kkj8Wg==",
+  "wasm": "tree-sitter-fortran.wasm",
+  "wasmSha256": "e4ca6a8dac7c28bbda1abdc2e7d27a37803cd81895d1812aefc2342fb6cfd6c7",
+  "querySha256": "d3abf3f22d969976cfc0dc39c594769800facad6d3a6da2ece4851e633325a47",
+  "size": 6713074
+ },
+ {
+  "id": "fsharp",
+  "aliases": [
+   "f#"
+  ],
+  "package": "@lumis-sh/wasm-fsharp",
+  "version": "0.26.11",
+  "integrity": "sha512-ORe7hPw8xgGpmgSpf5ppClHZe2JY5G/mgw6dkjz5dZotbpLteRDSw51SunFFhWC8q5MWBAmvG6TJS+ChlIBkgg==",
+  "wasm": "tree-sitter-fsharp.wasm",
+  "wasmSha256": "1a0d002260a23803b2420d309863fa3f50338d7eddacac8bfb6645d3726894a3",
+  "querySha256": "74c123945b85617b92fdaca552da97cb98f7bafc6feb1ac64b00090b9ecf2926",
+  "size": 12058096
+ },
+ {
+  "id": "gitattributes",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-gitattributes",
+  "version": "0.26.5",
+  "integrity": "sha512-AMai87XQLF0QyCm7A5gBU626bhhbcCNjHcEKWp3KJc1yBMeHY1mhwQqSu0jS1NZAgZ22/MeEGVup3pdjl3nPHg==",
+  "wasm": "tree-sitter-gitattributes.wasm",
+  "wasmSha256": "e5282f6e494dc89782a664ce2f2db23a6e73873f199a202b116e7488a804ffab",
+  "querySha256": "075ddeae10cede82d809c7eade4723c3d0d0631695f15308f6e70595e74467f5",
+  "size": 21999
+ },
+ {
+  "id": "gitignore",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-gitignore",
+  "version": "0.26.4",
+  "integrity": "sha512-O09yq1SW4ig+CaywPmripTkldsF8LgpNT/Z37cTVKR1dPmM6FincDMlDodEmnKymzDxWXm/HYmA/NCP6QBxvQA==",
+  "wasm": "tree-sitter-gitignore.wasm",
+  "wasmSha256": "9ba1940efdaa40c92d2fd1f984223bc780688c8bf39f26321936e4a83576754e",
+  "querySha256": "36cfc1c8196148350d29c1dca5afe0399b33c6c990e24c5b16e3655e47af312a",
+  "size": 12211
+ },
+ {
+  "id": "gleam",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-gleam",
+  "version": "0.26.7",
+  "integrity": "sha512-pDeIvxGfJ9d7WfukC4yfM4+apg+1HdBoISiYgHfiP5xWugPyBnom2afBaG8ve8pQV0Av9HtfDyLEqYksBqIWRg==",
+  "wasm": "tree-sitter-gleam.wasm",
+  "wasmSha256": "f85d5e073812b06958ef43927baa745f5fcea1aeb05f4eef1458e50ff9c7ae9a",
+  "querySha256": "1a9901abdffa9be56b2a6c177a4fd5eb34290d2b24e0c4a607bb7431d4dbb1fb",
+  "size": 439907
+ },
+ {
+  "id": "glimmer",
+  "aliases": [
+   "ember",
+   "handlebars"
+  ],
+  "package": "@lumis-sh/wasm-glimmer",
+  "version": "0.26.5",
+  "integrity": "sha512-bsSgMu4U842CarVF+JXCFurLvlNhuZS1s6xuPG9M11+g60rxNMGpUDTcZkx9I5TtnqCRsNNKZI9RaaQCVeaCoQ==",
+  "wasm": "tree-sitter-glimmer.wasm",
+  "wasmSha256": "653929d1180cc0bd59bfc1802d5585569f406385920c2fc944c80660ce37d50f",
+  "querySha256": "2b08f82f24487e8cd3862aa222b4b3a3f79821632d609bbf31399f16c7a7ec69",
+  "size": 30952
+ },
+ {
+  "id": "glsl",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-glsl",
+  "version": "0.26.5",
+  "integrity": "sha512-2tR1P3tA5/xbOBnohCEtFcuNclwCDrhtRLkkAAMVx6PWduxUjz3WdLKZdMECN9xCqvzhgbe16rwIGWHEN1x7Ww==",
+  "wasm": "tree-sitter-glsl.wasm",
+  "wasmSha256": "3c8e9a94a525004f3d720c432efe537fefe180b7d736bc90198f9fa7d99dbc03",
+  "querySha256": "166b916db1d98335ef24fe678a933c9bccd7a3237f4144c80d51e6f0f57d6656",
+  "size": 892585
+ },
+ {
+  "id": "graphql",
+  "aliases": [
+   "gql"
+  ],
+  "package": "@lumis-sh/wasm-graphql",
+  "version": "0.26.5",
+  "integrity": "sha512-WP5lK+UpchUQxBZSIRWA83TK4WCSVW9dHgjb3Iwld0hR6rQ86gA0vp7qLsY+JfDLNYz11LQceUO+Pb2LLnfN5g==",
+  "wasm": "tree-sitter-graphql.wasm",
+  "wasmSha256": "29a6a9ccd138def458e91e56a342dc57476b3094af740a9132a726fad8413bcc",
+  "querySha256": "8296252db547cf999367e95de041ad199678efe1f641702abc9b09377394d3e6",
+  "size": 64407
+ },
+ {
+  "id": "groovy",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-groovy",
+  "version": "0.26.7",
+  "integrity": "sha512-uBUL71nnP59svxQGnfXXlwz+Ht3sscJQjJ0OwGf+7IEn2kH8XLUMi66uLv21ydIR3vJa9ouF1jjC1bkOtaYRqA==",
+  "wasm": "tree-sitter-groovy.wasm",
+  "wasmSha256": "bf5200613c373b48c30a73762b2636f98b20d93f363b935eeb28581714744733",
+  "querySha256": "5da62700c50f3c70ece58732000e79f85298c589c05689d6c2817cba241c0a1c",
+  "size": 878509
+ },
+ {
+  "id": "haskell",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-haskell",
+  "version": "0.26.5",
+  "integrity": "sha512-yurZa0x9ckKj8J6fUejXW/yEVhXmwKOvj9zPDJKHBOzD+qW3jzHihvxVLs0cQkSOWoHbtnnZ/N+ZUl778svKmg==",
+  "wasm": "tree-sitter-haskell.wasm",
+  "wasmSha256": "e1a5a0605236416ecd12deece47bdd681968515d55278b16dd6f989ca60badb7",
+  "querySha256": "8c9b6dc52cab1b2a3028dbe5c68af4aacd68f96a7e9c0d45faf2782934427de9",
+  "size": 3846936
+ },
+ {
+  "id": "hcl",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-hcl",
+  "version": "0.26.6",
+  "integrity": "sha512-pCS4OSoeV8gKMtSux3Qx1VysQm/D0O9hO9ZFOND6QpfT6ZvkqLPF7jN3Qa0tLSDxMVeGPo+tBb1LsYD02umycg==",
+  "wasm": "tree-sitter-hcl.wasm",
+  "wasmSha256": "e4fe0f1e957d3de9031b62d601eda225139e9db398d53c78271220e2b31171fb",
+  "querySha256": "7e199a03995adc355160569f198ddd555fb47fcbe0d4969c5295bcc328508867",
+  "size": 96492
+ },
+ {
+  "id": "heex",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-heex",
+  "version": "0.26.6",
+  "integrity": "sha512-1nGTFhRElSrLL80gz9BbQ5uUqz1Xqkh1yn+5JKDH6OfV5APCx0H9MiMBHiaas+oBl62PUoqTHqBvHA2aDbqQMA==",
+  "wasm": "tree-sitter-heex.wasm",
+  "wasmSha256": "fd9cf8602295f4984793087744851fd2023b243a096f81755a315c5655a118df",
+  "querySha256": "7f8dccc3ab733b32e330e2cb919e69c982ed6161fe6554c815a59bd8ebb3fb67",
+  "size": 24945
+ },
+ {
+  "id": "htmldjango",
+  "aliases": [
+   "django"
+  ],
+  "package": "@lumis-sh/wasm-htmldjango",
+  "version": "0.26.2",
+  "integrity": "sha512-ugRL9DBz+etnytN1KTxryCzr6HPd/XTHdBgxymKC0PvQcc25mxXeS62RSbTb4QRw4KlqYJxVQCC3dpF5UkTovw==",
+  "wasm": "tree-sitter-htmldjango.wasm",
+  "wasmSha256": "b88dc93f8356d94f09704fe3874857a181648580a488c08677e4058cb50d3c34",
+  "querySha256": "e49cf2dfc46d3ca2bf47b1d66bfcf5af2e1f24b27897265b6f503f94fa25ee39",
+  "size": 57597
+ },
+ {
+  "id": "http",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-http",
+  "version": "0.26.4",
+  "integrity": "sha512-AXqK1BqQ2H3qkNY6RQlxHQGoIi3cHpj6rNL/6qQy3ptyoxFOX57fg7SWFIVL7q1OkRRA1FflUeXEYxWtHmPZpg==",
+  "wasm": "tree-sitter-http.wasm",
+  "wasmSha256": "6dba7f94ffb4f3b52a6989fdab79f3d45e646bda99092b454ea3946c6269b48a",
+  "querySha256": "f79a52bdb74c3b9cb0e9ede21c3526ae89fad96879681f29ec0d0dc487d6562b",
+  "size": 160895
+ },
+ {
+  "id": "hurl",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-hurl",
+  "version": "0.26.8",
+  "integrity": "sha512-5sd0WUPxNbkWv4T9qkTCIZmDOS0C/k/2zEuPxUPJwBiHe96suar0i0e/2ZleUWeis+XRHxp2W5+GZZ66CBROOg==",
+  "wasm": "tree-sitter-hurl.wasm",
+  "wasmSha256": "ff5108767ca7d7d238382857d41d97cae80f69ec839c4c73cf133956de16a598",
+  "querySha256": "91fb57ba716317ba1cfd5d6f9da4659520935f7bb066829d36d1371d3c8ca547",
+  "size": 295748
+ },
+ {
+  "id": "iex",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-iex",
+  "version": "0.26.3",
+  "integrity": "sha512-p1lVW9lpuj8m+XmQ7fLWbYyimH4SGZmC71NTuAQSF/Y6qoPmxAJAiSZELPVTl2UN+4csHbItmffupk3c81UTCw==",
+  "wasm": "tree-sitter-iex.wasm",
+  "wasmSha256": "bc5ec7f6245b174b5c787463b059054f974c512499a79eb6844dd623c135a3af",
+  "querySha256": "4e7f31c3fd81b8ae297c5ce993209c9da54b15a235980cdebed73fde0ad14a5d",
+  "size": 7859
+ },
+ {
+  "id": "ini",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-ini",
+  "version": "0.26.5",
+  "integrity": "sha512-uaUUv6aXFsm/IDEknaybOhc/P13xeu7ks8fNiVkpxpyVbxZYk0qP8DCDGZX0MtW6lO5j5MMVD2KMAhBCHWqRKg==",
+  "wasm": "tree-sitter-ini.wasm",
+  "wasmSha256": "66daca9771c29253e6d111bd6af5fa87a7b352908b294aa7b8bca2a2802ad628",
+  "querySha256": "8682b65a357a458643a64b554864ec26d9a7c956e64b309882880a3c8b13323d",
+  "size": 5969
+ },
+ {
+  "id": "jinja",
+  "aliases": [
+   "jinja2"
+  ],
+  "package": "@lumis-sh/wasm-jinja",
+  "version": "0.26.10",
+  "integrity": "sha512-qZNuJyMaPm5sP55D3G1cB1xu3igJpzwt6YT4aidmKRZl9aupP6JNZ0MjgL//fzdxSQ73htQYKn/Z3B3NGyxvFw==",
+  "wasm": "tree-sitter-jinja.wasm",
+  "wasmSha256": "35f5796ed76afc35b6e6910b30275b9cca89d9a22406faac49101d48970abd4a",
+  "querySha256": "ee3a61d8a81b24ca5d337f6054b6ef15d1debddecc75002e70aae94890b09b68",
+  "size": 142539
+ },
+ {
+  "id": "jq",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-jq",
+  "version": "0.26.4",
+  "integrity": "sha512-CaBb7xV3rI2vPv37yonnb5G45ou6m3yYB4F/Od+H8idkK/tV+N2uRB8Hvzlb3P0CEKHZIRX5q810OTC1nBeQtQ==",
+  "wasm": "tree-sitter-jq.wasm",
+  "wasmSha256": "56474db9f1e2261e2fef53d6f1f6c6c830f2a239ace3bb5d4333f753f3104f99",
+  "querySha256": "8d47c6beb07a8634ec0096a2802e82ee1f2671277f2b275217283b6f3314e5b5",
+  "size": 100899
+ },
+ {
+  "id": "json5",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-json5",
+  "version": "0.26.5",
+  "integrity": "sha512-IFvqYUEHNwEYZzA7D79zonQcNXO7N7E+1oUrwXWgdHLgvHqTLg/EtzvxpUHEOnX1rAtEjxcuSifyCUmA9ewF8g==",
+  "wasm": "tree-sitter-json5.wasm",
+  "wasmSha256": "1e9349a58cab4e425d520241e2aaf2d80c3dac10daa48a34bc3d32df4c812099",
+  "querySha256": "69c0e2813b1c22627d6ccb83ac424cbcba4b7ff681188e20f3b84d0be32dbbaf",
+  "size": 22507
+ },
+ {
+  "id": "julia",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-julia",
+  "version": "0.26.5",
+  "integrity": "sha512-t/+1pJ37kfEfNF2FRZJbXt0NivjkM/Mt2BMNxhYh7onuX1B4tQoSM2gELdXCMSVmiut8qW4w7qZOMPtERjd/gg==",
+  "wasm": "tree-sitter-julia.wasm",
+  "wasmSha256": "8f28424b4be7b234fcb838b3966a3b36974d510ff5b3444ef2e0dc4003dfd631",
+  "querySha256": "51f255330cdf2039b5c58d1ea7bf5f407a6a5d7e8f7675a12ce518cd4bbfe362",
+  "size": 6370200
+ },
+ {
+  "id": "just",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-just",
+  "version": "0.26.5",
+  "integrity": "sha512-hBGpOvxLIG75fp1SltlRXbNGb3OQg3klSq2V+iGb0zoLs01QKYYrsPNog9Mv3jAXmU3EGBmbDjATRNWLqeyi4w==",
+  "wasm": "tree-sitter-just.wasm",
+  "wasmSha256": "0a09315157f9eee4fe0bac98a8835ddc281e1d19c0fafb3705c10a2ccc68f25f",
+  "querySha256": "5316728c94098c7dc527d161765b62772794eb8238b4240b1a65e6ca179e4997",
+  "size": 47841
+ },
+ {
+  "id": "kdl",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-kdl",
+  "version": "0.26.6",
+  "integrity": "sha512-ZKaaeRn7Tkhyt5QEqlHahU7SNz7CbARxDjLnf6O5a0jfC7YcCu6flbAaPS3ic4fucwPqGT+M0YxaTG4jfXjoQg==",
+  "wasm": "tree-sitter-kdl.wasm",
+  "wasmSha256": "99996db1e68f22d3b4aaa46a50a9309fd1b86a96879b48a44494cb03affc5c70",
+  "querySha256": "5cb7b6d7ccc61ce32250976f44d93ad2b4672479ce15de0470aaccc3b44139b3",
+  "size": 74222
+ },
+ {
+  "id": "latex",
+  "aliases": [
+   "tex"
+  ],
+  "package": "@lumis-sh/wasm-latex",
+  "version": "0.26.5",
+  "integrity": "sha512-H2onSqVmGh+wt7y31zLA1bAeb+fZno56ZALElvreiZTqirBpNLcQsndU5HECx9b99BRNxPvBUFLKKQ3MrCpOgg==",
+  "wasm": "tree-sitter-latex.wasm",
+  "wasmSha256": "42f8dbe24ce60ca3cd0585c42c26234efe8cd66b1ccacc652a697f20cfeb4f09",
+  "querySha256": "efc0eee82ccb7afd7ebbad1829f6c04c07dd90d5eb8e5612c2b292a394be8521",
+  "size": 3720446
+ },
+ {
+  "id": "lean",
+  "aliases": [
+   "lean4"
+  ],
+  "package": "@lumis-sh/wasm-lean",
+  "version": "0.26.3",
+  "integrity": "sha512-zNVwdva05yF9MDYTeQhqoiUBH/zFcc6F6+De2Ml0udO8ovVPGTLBWyQmoJkwywDVFdtVqX3/C41h+sa49SrstQ==",
+  "wasm": "tree-sitter-lean.wasm",
+  "wasmSha256": "de262b97e7dc34935bb4dbd6e535ec2df2994be37f7ce30e58bc5e899e897d39",
+  "querySha256": "76c6852915f0f7a919037fe0a972ff12512ce17ab0e7eecc4204d649eeba8f90",
+  "size": 8237745
+ },
+ {
+  "id": "liquid",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-liquid",
+  "version": "0.26.5",
+  "integrity": "sha512-6D3k4kGKN16BpCww8lDaL2MNCHBZWpS59VN7MpjtMrfFt1ulq0gwBOGLoyeOsmCAovXxI/xynpgo6fJKoi4XUg==",
+  "wasm": "tree-sitter-liquid.wasm",
+  "wasmSha256": "57f74e359f984de8ff55169b44272dcbc85a18e225352270a38e7a485c8bf01a",
+  "querySha256": "c14f9418d47363b35ac55d7b267ce98e6025bd9ae7e49cce28b38ee098923df1",
+  "size": 139384
+ },
+ {
+  "id": "llvm",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-llvm",
+  "version": "0.26.6",
+  "integrity": "sha512-ckgK3zPkCbVgO5kegP0NS3SD3tzK/8qgL9FRL3CVBNjDYvx3PTT39BxF7zejmtlqMok7grPjWIu7apHGWCtqug==",
+  "wasm": "tree-sitter-llvm.wasm",
+  "wasmSha256": "dfb4d00d996d9ae4bd83235e5292ed367e210411062c6244d8d21f3b3afa16c4",
+  "querySha256": "d53e9d15c05c6ad2205dc032e4d381f003fb084245c3546ebd846a8bba3035bb",
+  "size": 1721344
+ },
+ {
+  "id": "make",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-make",
+  "version": "0.26.4",
+  "integrity": "sha512-+tNyB6Xyb/TFECAP/I5zUwwNFX8f98SUJL/mK1qm/DPPbvJsosf2b6iZrhyp5z2RqOTSWa58vLKvtVaC0Y6PPg==",
+  "wasm": "tree-sitter-make.wasm",
+  "wasmSha256": "c5131a184703763ed80436dacc15a42b1486947eb3ef8d64a9c7fb4571fe4b7a",
+  "querySha256": "e7ff8a3ad16688e4fbc1bde51df978cbb1eec11a53290203160c713f15d2af41",
+  "size": 154221
+ },
+ {
+  "id": "matlab",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-matlab",
+  "version": "0.26.8",
+  "integrity": "sha512-u+5x0zP/T6SY994Nq66aCQ2/EjXDRik2QdqpdfGclvr6Itk6QUwWaMsZAwK0ckCDQvjQlWkiI//16psZsJMkvQ==",
+  "wasm": "tree-sitter-matlab.wasm",
+  "wasmSha256": "450d54453f0c0a8a0f561a3cadee119a4668b44bccfebf3c0a60b87f4913999a",
+  "querySha256": "66c19e6d64dd7505bb79f9a80a7fcbee8c21f545477149a3a5fa1df25a459c25",
+  "size": 485604
+ },
+ {
+  "id": "mermaid",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-mermaid",
+  "version": "0.26.4",
+  "integrity": "sha512-UW+LO5AhYHYQjzG2skLZ3XsTcjfUL9hT+UnEWsQqDtni5g7f9sK708lA4Q2LKRt01d8lYdevJutwGsBrnXsEpg==",
+  "wasm": "tree-sitter-mermaid.wasm",
+  "wasmSha256": "e9ac9607d321ddbbf07a2efc509a9a0d2594a5a7cf9cd52a94edcff9c9748916",
+  "querySha256": "d241f326414dee6c2a30cc5b98bb54b907ecf53a2b9085611147d17d3294e3cb",
+  "size": 249391
+ },
+ {
+  "id": "nginx",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-nginx",
+  "version": "0.26.4",
+  "integrity": "sha512-7oVmILybw79egodWxiyJ4/drfKgcN2VajTKDlB+TXeLKrvJnBg6dqbbuad+x2Um5tLGisGHqco/cMfAeINPpiQ==",
+  "wasm": "tree-sitter-nginx.wasm",
+  "wasmSha256": "09ac1c94958f784e43e9ae58f5ec0c166ce12b1297cc1e6e1b5005312866ed2e",
+  "querySha256": "b99625622aef6a2bf746379af009d1cf4a40d33fe84b5e33d3e5e4e8349d7372",
+  "size": 119193
+ },
+ {
+  "id": "nim",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-nim",
+  "version": "0.26.4",
+  "integrity": "sha512-+vjhp7Sp+hl1dDxUDBDCyEsS8IKLJBfddcKIpqRP/fa5TqYbVdcHTM39avrsQua7weqolgZRfqLk0XuL7d2wiQ==",
+  "wasm": "tree-sitter-nim.wasm",
+  "wasmSha256": "ee189c915ad1a8ad4c88db360eb0ed48e2b7c6303b8a151e0f52215b3f42a093",
+  "querySha256": "060ffa1a1ec19ae189ad55735fca0d3e5abdd865fdf69b90c20c8c8a7429ae3c",
+  "size": 9224689
+ },
+ {
+  "id": "nix",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-nix",
+  "version": "0.26.4",
+  "integrity": "sha512-8Kzu8eT8aal6FTUE0DTumRhAZjJeaphbKukPFSSH0mBnmZd93qDqRXKXJTX0S5ddlnsI2Yv+z1KKqDlfF8n7Og==",
+  "wasm": "tree-sitter-nix.wasm",
+  "wasmSha256": "e8e23db3384a341ddab82307aaf9d2001df3c2d81843d4af29d6f08e857def7f",
+  "querySha256": "20e5d1004c37d2966d31b56d90553c656fcafd634bb0e35708d09be6cb8d09c8",
+  "size": 83513
+ },
+ {
+  "id": "nushell",
+  "aliases": [
+   "nu"
+  ],
+  "package": "@lumis-sh/wasm-nushell",
+  "version": "0.26.13",
+  "integrity": "sha512-Oh3nktb09pm7+mt3HTjmsWgXLr0mvmx8dplXELTyNx0uDrT9NWkgfDyZC5mQyL3i6BnW9Ru9BnGgunjn4NfLpg==",
+  "wasm": "tree-sitter-nushell.wasm",
+  "wasmSha256": "6c5bd71dc30ee11291950d2da615815170c3f2be877f7a36c2fa037ec5df223f",
+  "querySha256": "6df4f3015650d6594a216023dce5db3a8931a1de5e67ff4fa08a99dfafb795f6",
+  "size": 2282733
+ },
+ {
+  "id": "objc",
+  "aliases": [
+   "objective-c"
+  ],
+  "package": "@lumis-sh/wasm-objc",
+  "version": "0.26.4",
+  "integrity": "sha512-rc0opYGzV0ytbWFP0FxlsDE+4gsyg38dGe7Vm8wtkgAlwcH2kWVvkkPmsC4VYkt2Ma1kMt3djD0nkJc7GqI0pg==",
+  "wasm": "tree-sitter-objc.wasm",
+  "wasmSha256": "46ecbcebde9545563f48834dadd8e7852d4f940f3a2e9ddeaeb942e59d7d5e94",
+  "querySha256": "b944014bd7a4ce865ebebcaa914827fc1c481ef0aab509be7d26b2dfcc6f62d8",
+  "size": 5378463
+ },
+ {
+  "id": "ocaml",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-ocaml",
+  "version": "0.26.6",
+  "integrity": "sha512-UG5U/K4GFD5EjgeRNGWg2TnczK7Vueslc3sDuRcPrlBv+8qWX33tFx93w4+Ff1E0lxC87dq+A4VIe85tOxtl5w==",
+  "wasm": "tree-sitter-ocaml.wasm",
+  "wasmSha256": "f4b877b19677d3b2e0a8e06c3f768664372129122b2b304639f7f04323443fd7",
+  "querySha256": "bee0b7982331e1a6718624b20fb6a4e50082ad3f57524016a06ad798d2dde441",
+  "size": 4833724
+ },
+ {
+  "id": "ocaml_interface",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-ocaml_interface",
+  "version": "0.26.6",
+  "integrity": "sha512-lgLq0igcDGnfc4DFX9XZM/YvNajFcqT1cp6+C9t1aRf6UOKE7WS8JwKBIwXrZvvXoEeiMCAcU8atNO316He+9w==",
+  "wasm": "tree-sitter-ocaml_interface.wasm",
+  "wasmSha256": "dd972cbbfac4c8d51223430a7a882c9d57b8523b5c7ddcc70b94449b4318e2d0",
+  "querySha256": "db31fdaa42e6c4289454eb7c0f8e5a2b56fa189ff4160996377b76463da57897",
+  "size": 4092193
+ },
+ {
+  "id": "pascal",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-pascal",
+  "version": "0.26.4",
+  "integrity": "sha512-yEHPX1MfFSn5cI1Jhwc0scRur/KXkWUREP3Rvzl529NcYyRWipVC7zFxBcQAeEkVmpQ58UtAeIy4obmUzLCh1A==",
+  "wasm": "tree-sitter-pascal.wasm",
+  "wasmSha256": "957c6e886de91c74d295b47017b13cbdcadc33ad76ecb642016653c60c998a6e",
+  "querySha256": "7f0395f39b73ac8f4cb100e8e3c9cf534afed7998bd1f628a855cb37d5a36d7c",
+  "size": 723055
+ },
+ {
+  "id": "perl",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-perl",
+  "version": "0.26.11",
+  "integrity": "sha512-wNrwZ3sNsTc+X5Ddl0ypoFYPtCFcfF7uBWQ/cm0lsJoBDI4HwNe8IYfGUUhmfG8a/VN7Kh3jXc/S064yMuBLUw==",
+  "wasm": "tree-sitter-perl.wasm",
+  "wasmSha256": "f0f03f465734f368f8911a71ab3afda035b63b9ddbe70e34beaf3bccf4e21ead",
+  "querySha256": "5515b05eba707059bd561954b36165ee9c99e0096ab77c4a922b45679742ced2",
+  "size": 1644469
+ },
+ {
+  "id": "prisma",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-prisma",
+  "version": "0.26.5",
+  "integrity": "sha512-SRY6AZBM6b3gVguQCH0yra1qRuy9Nf6paO65haBqryDyRahq+FNkeE7EgNV9QrZ8Ec9Q7iOcY+IHmxztLi43qQ==",
+  "wasm": "tree-sitter-prisma.wasm",
+  "wasmSha256": "21b3066ab914c0a336f7f33b249b90514de621580a1ce73025bb2191104fee34",
+  "querySha256": "382f7696ddcb201a91c945834e7f065bb00a8709b4d95d1e721055e712961709",
+  "size": 16121
+ },
+ {
+  "id": "protobuf",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-protobuf",
+  "version": "0.26.8",
+  "integrity": "sha512-80O1t6mhoW/d9uMsXoxADsRBlHgv8x/38n2Xy82bbGBQWAnYJElFNhLlROJXIqUDbLSjugsV5Qte6A4dVnEjOw==",
+  "wasm": "tree-sitter-protobuf.wasm",
+  "wasmSha256": "2dc0f78f5f3dfd9d2303490660c8a3e6f1fc37ed9b0071522f99a5f0e8021afd",
+  "querySha256": "6fba4b12fe32602abea427edde11de311acc0e9df9843ce8dad303ddd124b574",
+  "size": 96542
+ },
+ {
+  "id": "puppet",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-puppet",
+  "version": "0.26.4",
+  "integrity": "sha512-gHEkmIq6thCoShoSMdX2J8/9rn/eDjON6/sV6zUdYGRbBFQigoFjgwiQmmM6mmkGWIkIYQGxIPHthzAKQckS2Q==",
+  "wasm": "tree-sitter-puppet.wasm",
+  "wasmSha256": "3d8672903393045a911357a5e702bb468bcafad75f6f7f29b18005dcdc8013a1",
+  "querySha256": "e41bcd223f56bb0f43ac0cae24ae4d5b739ee5390c5a8c5f56dabeefe216d748",
+  "size": 135782
+ },
+ {
+  "id": "qmljs",
+  "aliases": [
+   "qml"
+  ],
+  "package": "@lumis-sh/wasm-qmljs",
+  "version": "0.26.5",
+  "integrity": "sha512-Gr9uH+GCHvBpKkdXPSTeIH9OlH3giHA2RWsI/5JGgaojCYszM28vQm86Z1wdejfQuW3shrq6yXyOHiOzi4vj6g==",
+  "wasm": "tree-sitter-qmljs.wasm",
+  "wasmSha256": "a3cf44af776058dd75f2f7b92035bfa64d5b42854b8c494f456a1289dfe51fa7",
+  "querySha256": "76fea7feaf6bf5e4de5cd64b9bd53338920691861edeba33c47a07f600ebc468",
+  "size": 1658257
+ },
+ {
+  "id": "r",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-r",
+  "version": "0.26.5",
+  "integrity": "sha512-brz6YRnLfJlrjSHJPhFlfTS8Qgkf7yYV5Rnhudv/clG3NIeW6NLBjrhmsAc4a8A5HcVUJWoEjSz4RwhejX4wOw==",
+  "wasm": "tree-sitter-r.wasm",
+  "wasmSha256": "edc1996c32f902cb62ea3abb151e977fd10e652114a04442cf4caa1b9e2bd6ff",
+  "querySha256": "0ae1c5432e624f9a6eb4ccb9b3869e40a9d00c9c64d4e2e3ea1b8a9b589e1d2e",
+  "size": 492070
+ },
+ {
+  "id": "racket",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-racket",
+  "version": "0.26.6",
+  "integrity": "sha512-dcvU4fKWayKj7D01iaJJpho7g1j440SASFE/vD9uGnbs+GkHUVrjGBCAMvcS4/jBBqTUf3V5afNajq05MlEstg==",
+  "wasm": "tree-sitter-racket.wasm",
+  "wasmSha256": "9da929f44f68ee1ccb4c6a5b6ee21aec2172912ba14702cf6ece328e2b519462",
+  "querySha256": "98866daa72f15ddeac2256fad3570e22816590500fd308f9a430e0e566288437",
+  "size": 126054
+ },
+ {
+  "id": "rst",
+  "aliases": [
+   "restructuredtext"
+  ],
+  "package": "@lumis-sh/wasm-rst",
+  "version": "0.26.5",
+  "integrity": "sha512-mDB6EZLFg0TMy1tNkuE0qFMvL/yaxcM6b7Fw9czvxCW1YmPyt7y+1o+Ku3arENmgEAdENbMIgIq5kBCjYq0qGQ==",
+  "wasm": "tree-sitter-rst.wasm",
+  "wasmSha256": "4cedcd4168f6e43619b1981194f0f815413fbcf69e03968fa511119225af1855",
+  "querySha256": "5dc95bbb1e8d6a6e13ab75baf8c43d07f714a81a1a4f6cd458c3c2932e0781af",
+  "size": 62698
+ },
+ {
+  "id": "scala",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-scala",
+  "version": "0.26.12",
+  "integrity": "sha512-iszoAwE+N4COIspgN4ei/Jq/k2kttSaEwvYVfbYY313FbZU0gWrmqyyd852CrMht/DqEKaxaZYmbWk/hzcRvQw==",
+  "wasm": "tree-sitter-scala.wasm",
+  "wasmSha256": "eeed3d5c60db3299c9c43996d44da87c9d46c1d394a0386f3a2fabeb01cb6b03",
+  "querySha256": "934877497d997d5f754edb549db38f15ac15cc30c55252d8c22bf1f9183c1d31",
+  "size": 4769568
+ },
+ {
+  "id": "scheme",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-scheme",
+  "version": "0.26.7",
+  "integrity": "sha512-b9GgkN3gDWOK4vsAXbl06LTfKXMJPgGrGhikWrHZMnPJt8EGsE5B4TBEQF+bJGu6GIhSiweeFR8Ib9asW4O8BA==",
+  "wasm": "tree-sitter-scheme.wasm",
+  "wasmSha256": "311d1544a083d5401eae660d602a3c5b14f96fb354957ded88a4d75d4f7b5a9c",
+  "querySha256": "143b92fd0fe10c7ee415bb7abc569ccc8790785376ab8317b254eab804fb0866",
+  "size": 113664
+ },
+ {
+  "id": "scss",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-scss",
+  "version": "0.26.4",
+  "integrity": "sha512-8yfQYYOeqiWVeD4wPCNsVN9R1ohUD0OszLTTBlLPFMWpLtSqreSkWlowHW97Vqg2z6R2EaKQQztGGlI9haEifQ==",
+  "wasm": "tree-sitter-scss.wasm",
+  "wasmSha256": "d5255bd2f541d56d7234ad7b9dcbb1772eca8296dde974b6c61a1c846385440c",
+  "querySha256": "1d9ba8778362e700b45e41bed7acf943847f1e8254d664e0eefff3f32780cbc4",
+  "size": 149319
+ },
+ {
+  "id": "slim",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-slim",
+  "version": "0.26.2",
+  "integrity": "sha512-vBKgbyd5vJIsP6bLnrqzEdSmwVkenDWf9JdL0Rk/2qpVR4OmnQLz5u5bELk37F6mdD7cRcWq6k8V97K35c+Sug==",
+  "wasm": "tree-sitter-slim.wasm",
+  "wasmSha256": "b9f41a17967333915c2d5e86520b5ba1cd26cf9a46c27f99da22105fdc2b53ae",
+  "querySha256": "1c4bfce432877ce7dc240c3d5dcf2e16562f9e5d42d9120a0c3fc70b89e23649",
+  "size": 196428
+ },
+ {
+  "id": "solidity",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-solidity",
+  "version": "0.26.5",
+  "integrity": "sha512-I4ydRWHrgTXuCqvlCYcU5UwPceOEVpzYMl89O3BaWnumMiXpTn0T+FwSDx3cqyIKYgoDeLQ40mSJmBnkmaUIyQ==",
+  "wasm": "tree-sitter-solidity.wasm",
+  "wasmSha256": "525c75eae42b7d4ad1ce27c11952b32be6c522c55291a1664c7d64a738e9d440",
+  "querySha256": "71c7ebde627442ae2d0a3feb8a8f213a314738b54630f202cb29c2f9b1943d8f",
+  "size": 514235
+ },
+ {
+  "id": "surface",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-surface",
+  "version": "0.26.5",
+  "integrity": "sha512-px4Uk+PHp46Q4dQRDREDm7YWAtMgPD3Jp9a7SPid4OKUg+W/lLa378HNeMWKXNZ7G/nbx0woc4tynAUvIdP5+w==",
+  "wasm": "tree-sitter-surface.wasm",
+  "wasmSha256": "43f2ad1e0ab910429a6f118d895436d418a8f5fa4567517fd4962feed153cd8b",
+  "querySha256": "5a1e9afb390125b7e436a8554d57381505f77521941fc8c6fc48573e360def6b",
+  "size": 28144
+ },
+ {
+  "id": "svelte",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-svelte",
+  "version": "0.26.5",
+  "integrity": "sha512-DR9yqs9u5+jwGuqhPFYR28kQVM1hek0+9My1P+jnrXzUbxpdJwpVSxnh56uCyZTIsdvPjNckAKEqOnztKIEOwA==",
+  "wasm": "tree-sitter-svelte.wasm",
+  "wasmSha256": "85cd45f11abaae949cf116856cb5382ce808bd8fbcb450587de74b0cfa9a757b",
+  "querySha256": "9b2f7d0eb3d3498101aaf683517bbadd5253d2814b42a2f53a8ea6e0806ee62f",
+  "size": 49667
+ },
+ {
+  "id": "systemverilog",
+  "aliases": [
+   "verilog"
+  ],
+  "package": "@lumis-sh/wasm-systemverilog",
+  "version": "0.26.9",
+  "integrity": "sha512-QKGpXgQk4182C3UKrOv0JXl941MyYhpai4RccvMxRUXtVzlUKsBY6hnm5MCrfY7DeZD1vx5diz7+FSamaXILZQ==",
+  "wasm": "tree-sitter-systemverilog.wasm",
+  "wasmSha256": "d53bc8e1f718ab5408d833e3b5e062174d63ca8583fede5c56283e037e590d9d",
+  "querySha256": "6bd6830393834cdd3dcb1fb32567676ca67353492cc7f55ff031bff3c6fa00d5",
+  "size": 23043985
+ },
+ {
+  "id": "tcl",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-tcl",
+  "version": "0.26.6",
+  "integrity": "sha512-BJxi1sCimyQsHBXAxP7VMtLiICKtYCjVe7G4Uail0crsC2tgtGeGtrFTyJEc1nJ7m377+fbsygXu/KS4JWYNiA==",
+  "wasm": "tree-sitter-tcl.wasm",
+  "wasmSha256": "3c3e45b092152b0da14c302e85921ed7399859ac95bb4eeb0537761108c0cc11",
+  "querySha256": "38740cd35a594ca208fbd474e568c08a77a28982b227156d980e9ed78baa54e6",
+  "size": 110005
+ },
+ {
+  "id": "terraform",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-terraform",
+  "version": "0.26.5",
+  "integrity": "sha512-63pspPQTolEcdUq6dye5no7kwRUX4lrFu+6gI0bq7GEn8JqPDgAm8nM4G4lwE/MgYH0oX1Tsmx8v5j8OLNcb1g==",
+  "wasm": "tree-sitter-terraform.wasm",
+  "wasmSha256": "3a2d20f739c11a988eb58dc08de54fc1bd2df5660537c94ecad18aaecd02c246",
+  "querySha256": "5fcf23ee3d326c2e599c7e8977ce2d88cca15c93ae413a21827385c3397e7f6f",
+  "size": 96556
+ },
+ {
+  "id": "tlaplus",
+  "aliases": [
+   "tla",
+   "tla+",
+   "pluscal"
+  ],
+  "package": "@lumis-sh/wasm-tlaplus",
+  "version": "0.26.2",
+  "integrity": "sha512-PiiclCJVP529A+dxXhaqSf2jlWJwyeOAuilzKdXxY+4kgqj3EpJrK3nKt2PGjr6J8aWGVFf2Dq3kOAMrlcFt/w==",
+  "wasm": "tree-sitter-tlaplus.wasm",
+  "wasmSha256": "798ef6befd5a9b6435eace5ef1e04559b5bb054cc5e9a233e02e4bc3fd99db2f",
+  "querySha256": "5859b1c92e722129039ba04cad5c2de7fb52125a7d217e1dd84a1d811266aeb9",
+  "size": 4927432
+ },
+ {
+  "id": "toon",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-toon",
+  "version": "0.26.6",
+  "integrity": "sha512-2wBJ/mrNS5q+KMeAjWtPv01OoX1vP5FoZfOJgGAqBY9I+RJcitfqzkVM8fC1s/YlZi7s0+B0vku7QiFs+jSK6g==",
+  "wasm": "tree-sitter-toon.wasm",
+  "wasmSha256": "3765bb9b1b35f823aab91391bd0770fd7d5a3e6ff2b07d0d8d341661620546fe",
+  "querySha256": "6f9f8b0254d9caf3cbcaadc1408f89820b6bde4ec008e406caabaa87f1d5d5ff",
+  "size": 44428
+ },
+ {
+  "id": "typst",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-typst",
+  "version": "0.26.5",
+  "integrity": "sha512-6BIVNP0B1/mF1/QUEBj6DCbCiggGgHxf+xFEuCvvtKboEgaO/IUluo84ArpVLNrYxRD/94ovdExrY0AYE24Lfw==",
+  "wasm": "tree-sitter-typst.wasm",
+  "wasmSha256": "29259272aeea70dd063e5230bfd7bbca1a340513f36729aae2076418ab90e3f6",
+  "querySha256": "0e4aba7fc3730d67937d1b56beb8fe05dfa89939d6e408316aacf998569027b4",
+  "size": 774153
+ },
+ {
+  "id": "vhdl",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-vhdl",
+  "version": "0.26.5",
+  "integrity": "sha512-UnfmqiRlsPskBi/3kBeD3pWDRbF4AgbsmG/DO5UcMDIKzAM7xXR/1KP4E+1q+lxxbQPySoce/AFvdCX4/CxdNw==",
+  "wasm": "tree-sitter-vhdl.wasm",
+  "wasmSha256": "d03507bab31702e84fc6dc18caa3fbae26baf417bf8e73708d49747e566db5ac",
+  "querySha256": "0416716c9de336715b68df4bcf1f7147dc03aed909051e3ef7bac0b43ebf6f0d",
+  "size": 1576833
+ },
+ {
+  "id": "vim",
+  "aliases": [
+   "viml",
+   "vimscript"
+  ],
+  "package": "@lumis-sh/wasm-vim",
+  "version": "0.26.5",
+  "integrity": "sha512-2Grh3APfHMMBdtKQav+EAa76czmla8/xaQic9yAD1Wr7U+u0y+eCHzG6kjLTJmA1pb/DLxmDrk3OOtx6wscmYw==",
+  "wasm": "tree-sitter-vim.wasm",
+  "wasmSha256": "1fd44b568fc2d9441fe4627e6f845db35bf77b45074fc12a7848c237fbfb479b",
+  "querySha256": "5035b394bbe13f4b8c55f02d31e5681a5836cc2189ba35f55a066492157f7533",
+  "size": 1454858
+ },
+ {
+  "id": "vue",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-vue",
+  "version": "0.26.4",
+  "integrity": "sha512-rGloXt9cwqIf6bTmOx2MpeRyJICxxJHbAXIVVN50mYaWa6HoVP5DLX0RSHYmyxoFl6oQuT8vvZS1ehdzWZ983g==",
+  "wasm": "tree-sitter-vue.wasm",
+  "wasmSha256": "8c679db0cf3d3e07f70dfc91e18f5e1dee4de24f9966ce1784ddc2801a41ea69",
+  "querySha256": "67348e31e249470e56fac28b897f6e526562fd356684c747f196fccfdb4b2be6",
+  "size": 32497
+ },
+ {
+  "id": "wat",
+  "aliases": [
+   "wasm",
+   "webassembly"
+  ],
+  "package": "@lumis-sh/wasm-wat",
+  "version": "0.26.3",
+  "integrity": "sha512-D0HcPnEqUE10WpET0t+R8GcG5rMcCYRjqY7AiydnCsN4QK3RbIJSXEnAJzeKJu8fATZkSnvm3nTiOqmhev9drQ==",
+  "wasm": "tree-sitter-wat.wasm",
+  "wasmSha256": "d67ceb67acbd6786b91b7d549683570194c30619d3cf75eae82c18fb25222646",
+  "querySha256": "13920e4c70d9345f8e083ebd26691e1dae091beca6b7cfe9b8159b4abdbab615",
+  "size": 207364
+ },
+ {
+  "id": "wgsl",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-wgsl",
+  "version": "0.26.4",
+  "integrity": "sha512-Et9ymfxdbIjhhhdjPTygXN8XeTIDKxqw8JHxDE7PQBoF8kVTh/5vvFKNszB4oS1oUEtRwJRlL+hwnV1Jw/aI7A==",
+  "wasm": "tree-sitter-wgsl.wasm",
+  "wasmSha256": "e2abfe3521769fcafd620844e24b57ccecc3e9a0c2329f3866f1ad0c62eeaf2d",
+  "querySha256": "cc619310c1f9e0286bc7c86716a11f0ebcb8aeb381416b8aea3914a65c54c4e6",
+  "size": 69140
+ },
+ {
+  "id": "zsh",
+  "aliases": [],
+  "package": "@lumis-sh/wasm-zsh",
+  "version": "0.26.6",
+  "integrity": "sha512-agr93COyT7vNmOB1BasxwuLxYi5lMWLPmppv2Q1FszLjqMIxfCFLm8F/PlBIdGGYbJxufBLruXyZjPM0yLizDA==",
+  "wasm": "tree-sitter-zsh.wasm",
+  "wasmSha256": "e9b8aa43a066f5e243cad514ea16c113e5cb2c0bc4b0b72b2320086b2662ff7a",
+  "querySha256": "307ee545b331e46ba5dfaf03110f03de0b102f7c96ecd54edae440a3a1faea31",
+  "size": 6412733
+ }
+]

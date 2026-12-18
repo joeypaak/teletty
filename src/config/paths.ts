@@ -10,6 +10,8 @@ export interface Paths {
   /** In-app choices (sidebar width, message layout…), separate from the user's config.toml. */
   preferencesFile: string
   logDir: string
+  /** Rebuildable data: composed highlight queries and downloaded grammars. */
+  cacheDir: string
 }
 
 /** XDG base directories (also used on macOS, like most terminal tools). */
@@ -24,5 +26,6 @@ export function resolvePaths(env: Record<string, string | undefined> = process.e
     accountDir: (account) => join(data, "accounts", account),
     preferencesFile: join(state, "preferences.json"),
     logDir: state,
+    cacheDir: env.TELETTY_CACHE_DIR || join(env.XDG_CACHE_HOME || join(home, ".cache"), "teletty"),
   }
 }

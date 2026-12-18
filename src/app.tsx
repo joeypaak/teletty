@@ -22,7 +22,8 @@ import { helpWidth, HelpOverlay } from "./ui/help"
 import { ChatPicker } from "./ui/chat-picker"
 import { folderTabs } from "./ui/folder-tabs"
 import { Menu, type MenuItem } from "./ui/menu"
-import { RichTextActionsContext, type RichTextActions } from "./ui/rich-text"
+import { RichTextActionsContext, SyntaxContext, type RichTextActions } from "./ui/rich-text"
+import type { Syntax } from "./syntax/syntax"
 import { copyPng } from "./ui/image-clipboard"
 import { freeName, openExternal } from "./ui/open"
 import { MediaViewer, viewable, viewerItems } from "./ui/media-viewer"
@@ -58,6 +59,8 @@ export interface AppProps {
   clipboard?: (text: string) => boolean
   /** Where "Save to Downloads" puts files. Defaults to ~/Downloads. */
   downloadsDir?: string
+  /** Code-block highlighting (grammars and Extended downloads). */
+  syntax: Syntax
 }
 
 /** Providers that need the renderer: keymap and theme. */
@@ -66,7 +69,9 @@ export function Root(props: AppProps) {
   return (
     <KeymapProvider keymap={keymap}>
       <ThemeProvider config={{ theme: props.prefs.prefs.theme ?? props.config.theme, themes: props.config.themes }} onWarning={(w) => props.ui.toast("warning", w)}>
-        <App {...props} />
+        <SyntaxContext.Provider value={props.syntax}>
+          <App {...props} />
+        </SyntaxContext.Provider>
       </ThemeProvider>
     </KeymapProvider>
   )

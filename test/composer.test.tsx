@@ -1,4 +1,8 @@
 import { afterEach, expect, test } from "bun:test"
+import { readdirSync, readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import type { ExtendedGrammar } from "../src/syntax/catalog"
 import { locate, renderApp, type Setup } from "./helpers"
 
 let s: Setup
@@ -92,6 +96,9 @@ test.each([
   ["ts", "const result = 42", "const"],
   ["python", "import numpy as np\n\na = np.array([1, 2, 3])\nprint(a)", "import"],
   ["py", "def greet():", "def"],
+  ["rust", "fn main() { let x = 42; }", "fn"],
+  ["c++", "int main() { return 0; }", "return"],
+  ["bash", "if [ -f foo ]; then echo hi; fi", "if"],
 ])("a fenced %s block highlights keywords and still copies the original code", async (language, source, token) => {
   const app = await start()
   const firstLine = source.split("\n")[0]!
@@ -122,4 +129,45 @@ test("code shortcut fences multiline text and link shortcut puts the cursor in t
   s.mockInput.pressKey("k", { ctrl: true, shift: true })
   await s.mockInput.typeText("https://example.com")
   await s.waitForFrame(f => f.includes("[docs](https://example.com)"))
+})
+
+test("extended mode downloads a pinned grammar on demand and highlights the block live", async () => {
+  const manifestPath = fileURLToPath(import.meta.resolve("@lumis-sh/wasm-rust/lumis.json"))
+  const wasmFile = readdirSync(dirname(manifestPath)).find(f => f.endsWith(".wasm"))!
+  const wasmBytes = new Uint8Array(readFileSync(join(dirname(manifestPath), wasmFile)))
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
+  const query: string = manifest.languages.rust.highlights
+  const tgz = await new Bun.Archive(
+    {
+      "package/lumis.json": JSON.stringify({ ...manifest, packageName: "@lumis-sh/wasm-demolang", languages: { demolang: { aliases: [], highlights: query } } }),
+      "package/tree-sitter-demolang.wasm": wasmBytes,
+    },
+    { compress: "gzip" },
+  ).bytes()
+  const sha256 = (d: Uint8Array | string) => new Bun.CryptoHasher("sha256").update(d).digest("hex")
+  const grammar: ExtendedGrammar = {
+    id: "demolang", aliases: [], package: "@lumis-sh/wasm-demolang", version: "0.26.1",
+    integrity: "sha512-" + new Bun.CryptoHasher("sha512").update(tgz).digest("base64"),
+    wasm: "tree-sitter-demolang.wasm", wasmSha256: sha256(wasmBytes), querySha256: sha256(query), size: wasmBytes.byteLength,
+  }
+
+  const app = await renderApp({ extended: [grammar], fetch: async () => new Response(tgz) })
+  s = app.setup
+  await app.store.actions.send("```demolang\nfn demo() { let n = 1; }\n```")
+  await s.waitForFrame(f => f.includes("fn demo()"))
+  const pos = locate(s.captureCharFrame(), "fn demo()", 36)
+  const fnSpan = () => s.captureSpans().lines[pos.y]?.spans.find(span => span.text.trim() === "fn")
+
+  // In default Bundled mode, extended grammars stay plain and never hit the network.
+  expect(app.fetched).toHaveLength(0)
+  expect(fnSpan()).toBeUndefined()
+
+  // Switching to Extended downloads the grammar and highlights the existing block live.
+  app.prefs.update({ syntax: "extended" })
+  for (let i = 0; i < 80 && !fnSpan(); i++) {
+    await Bun.sleep(20)
+    await s.flush()
+  }
+  expect(app.fetched).toHaveLength(1)
+  expect(fnSpan()?.fg.toInts()).toEqual([106, 179, 243, 255])
 })

@@ -75,6 +75,7 @@ narrow_breakpoint = 80      # below this many columns: one screen at a time
 layout = "list"             # list | bubbles
 wallpaper = "doodles"       # none | doodles | dots | waves | grid | <your file name>
 avatars = "auto"            # auto | photos | initials | off
+syntax_highlighting = "bundled"  # off | bundled | extended (downloads more languages on first use)
 
 [chat_list]
 archive = "collapsed"       # collapsed | expanded | hidden
@@ -96,7 +97,7 @@ Click **Settings** next to your account or press **Ctrl+,** or **F2**, even with
 
 **F2 → Theme** shows color samples for Nord, Everforest (Dark Medium), Dracula, One Dark, GitHub (Dark) and SynthWave '84. Automatic follows your terminal’s light or dark background. Use the lowercase names above for either `theme` or a custom theme’s `base` (except `auto`). Existing custom themes with the same names as these presets take precedence.
 
-Theme, profile pictures, media display, chat list width and visibility, layout, wallpaper and archive row choices are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
+Theme, profile pictures, media display, syntax highlighting, chat list width and visibility, layout, wallpaper and archive row choices are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
 
 ## Writing
 
@@ -104,7 +105,7 @@ Type `/` to filter commands. Use ↑/↓ and Enter or click a result. Local acti
 
 Formatting shortcuts wrap selected text or insert paired markers. Some terminals need the Kitty keyboard protocol for Ctrl+, Ctrl+I and Ctrl+Shift combinations. Use F2 for Settings and Alt+I for italics if needed.
 
-To highlight a code block, put the language after the opening backticks. teletty highlights Python (`python`, `py`, `python3`), JavaScript (`js`), TypeScript (`ts`), TSX, Zig and Markdown (`md`). Other blocks display as plain code.
+To highlight a code block, put the language after the opening backticks. Bundled offline grammars cover JavaScript/JSX, TypeScript/TSX, HTML, CSS, C, C++, Rust, Go, Zig, Python, Java, Kotlin, C#, PHP, Ruby, Swift, Bash, PowerShell, JSON, YAML, TOML, XML, SQL, Markdown, Lua, Dockerfile, Diff and Regex. Switch **Settings → Syntax highlighting** (or `chat.syntax_highlighting`) to **Extended** to download 87 additional pinned grammars from npm on first use (verified by SHA-512/SHA-256 and cached), or **Off** to disable highlighting. Other blocks display as plain code.
 
 ````text
 ```ts
@@ -139,6 +140,7 @@ In terminals that can draw images (kitty, Ghostty, WezTerm, iTerm2) chats show t
 | In-app choices  | `~/.local/state/teletty/preferences.json` |
 | Account data    | `~/.local/share/teletty/accounts/`     |
 | Logs            | `~/.local/state/teletty/`              |
+| Syntax cache    | `~/.cache/teletty/syntax/`             |
 | Database key    | OS keychain, service `teletty`         |
 
 ## Development

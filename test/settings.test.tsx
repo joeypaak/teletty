@@ -70,7 +70,8 @@ test("settings omit sidebar width and reset requires confirmation", async () => 
   const config = defaultConfig()
   config.layout.chatListWidth = 38
   config.theme = "light"
-  const app = await renderApp({ config, prefs: { sidebarWidth: 55, theme: "dark", images: "cards" } })
+  config.chat.syntax = "off"
+  const app = await renderApp({ config, prefs: { sidebarWidth: 55, theme: "dark", images: "cards", syntax: "extended" } })
   s = app.setup
   await click("Settings")
   expect(s.captureCharFrame()).not.toContain("Sidebar width")
@@ -83,7 +84,9 @@ test("settings omit sidebar width and reset requires confirmation", async () => 
   expect(app.saved.at(-1)?.sidebarWidth).toBe(38)
   expect(app.saved.at(-1)?.theme).toBeUndefined()
   expect(app.saved.at(-1)?.images).toBeUndefined()
+  expect(app.saved.at(-1)?.syntax).toBeUndefined()
   expect(s.captureCharFrame()).toContain("Light ›")
+  expect(s.captureCharFrame()).toContain("Off ›")
 })
 test("a narrow settings dialog returns from a choice with the back arrow", async () => {
   const app = await renderApp({ width: 42, height: 16 })
@@ -127,4 +130,44 @@ test("the theme picker shows palette samples and applies each preset without clo
     const span = s.captureSpans().lines[title.y]!.spans.find(part => part.text.includes("Settings"))
     expect(span?.bg.toInts()).toEqual(parseColor(builtinThemes[name].surfaceHigh).toInts())
   }
+})
+
+test("Settings → Syntax highlighting toggles code highlighting live and persists", async () => {
+  const app = await renderApp({ width: 110, height: 34 })
+  s = app.setup
+  await app.store.actions.send("```rust\nfn main() { let x = 42; }\n```")
+  await s.waitForFrame(f => f.includes("fn main()"))
+  const pos = locate(s.captureCharFrame(), "fn main()", 36)
+  const fnSpan = () => s.captureSpans().lines[pos.y]?.spans.find(span => span.text.trim() === "fn")
+  for (let i = 0; i < 60 && !fnSpan(); i++) {
+    await Bun.sleep(20)
+    await s.flush()
+  }
+  expect(fnSpan()?.fg.toInts()).toEqual(parseColor(builtinThemes.dark.accent).toInts())
+
+  // Switching to Off immediately drops highlighting to plain code.
+  await click("Settings")
+  await click("Syntax highlighting")
+  expect(s.captureCharFrame()).toContain("Extended downloads pinned grammars.")
+  await click("Off", 32)
+  expect(app.saved.at(-1)?.syntax).toBe("off")
+  expect(mergePrefs(prefsFromConfig(defaultConfig()), app.saved.at(-1)).syntax).toBe("off")
+  await esc()
+  expect(fnSpan()).toBeUndefined()
+  const plain = s.captureSpans().lines[pos.y]?.spans.find(span => span.text.includes("fn main()"))
+  expect(plain?.fg.toInts()).toEqual(parseColor(builtinThemes.dark.code).toInts())
+
+  // Switching to Extended persists and re-enables highlighting, and recoloring theme works live.
+  await click("Settings")
+  await click("Syntax highlighting")
+  await click("Extended", 32)
+  expect(app.saved.at(-1)?.syntax).toBe("extended")
+  await click("Theme")
+  await click("Dracula")
+  await esc()
+  for (let i = 0; i < 60 && !fnSpan(); i++) {
+    await Bun.sleep(20)
+    await s.flush()
+  }
+  expect(fnSpan()?.fg.toInts()).toEqual(parseColor(builtinThemes.dracula.accent).toInts())
 })

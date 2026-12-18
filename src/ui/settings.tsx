@@ -1,5 +1,6 @@
 import { useTerminalDimensions } from "@opentui/solid"
-import { themeNames, isBuiltinTheme, type Config } from "../config/config"
+import { Show } from "solid-js"
+import { themeNames, isBuiltinTheme, syntaxModes, type Config, type SyntaxMode } from "../config/config"
 import { prefsFromConfig, type PrefsStore } from "../state/prefs"
 import type { UiStore } from "../state/ui"
 import { ellipsize } from "./format"
@@ -15,6 +16,10 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
   const depth = props.ui.overlays().length
   const label = (value: string) => value === "auto" ? "Automatic" : value.charAt(0).toUpperCase() + value.slice(1)
 
+  const notes: Record<string, string> = {
+    "Syntax highlighting": "Extended downloads pinned grammars.",
+  }
+
   function choose(title: string, items: MenuItem[], selected = 0) {
     let close = () => {}
     close = props.ui.openOverlay({
@@ -26,6 +31,9 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
             <text fg={theme().muted}>{title === "Wallpaper" ? "For bubbles" : ""}</text>
           </box>
           <Menu items={items} maxRows={12} initialIndex={selected} onClose={() => close()} />
+          <Show when={notes[title]}>
+            {(note: () => string) => <text fg={theme().muted}>{note()}</text>}
+          </Show>
         </box>
       ),
     })
@@ -33,7 +41,7 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
 
   function setting<T extends string>(
     title: string, current: T, values: readonly T[], apply: (value: T) => void,
-    format = label, swatches?: (value: T) => MenuItem["swatches"],
+    format: (value: T) => string = label, swatches?: (value: T) => MenuItem["swatches"],
   ): MenuItem {
     return {
       label: title,
@@ -51,6 +59,7 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
     const { theme: t } = resolveTheme({ theme: name, themes: config.themes }, null)
     return [t.bg, t.text, t.accent, t.code, t.success]
   }
+  const syntaxLabel = (mode: SyntaxMode) => ({ off: "Off", bundled: "Bundled only", extended: "Extended" })[mode]
   const wallpapers = [...new Set(["none", ...props.wallpapers.map(w => w.name)])]
   const items = (): MenuItem[] => [
     setting("Theme", prefs.theme ?? config.theme, themes, theme => update({ theme }), themeLabel, palette),
@@ -59,6 +68,7 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
       update(wallpaper === "none" ? { wallpaper } : { wallpaper, messageLayout: "bubbles" })),
     setting("Profile pictures", prefs.avatars ?? config.chat.avatars, ["auto", "photos", "initials", "off"], avatars => update({ avatars })),
     setting("Media", prefs.images ?? config.media.images, ["inline", "cards"], images => update({ images })),
+    setting("Syntax highlighting", prefs.syntax ?? config.chat.syntax, syntaxModes, syntax => update({ syntax }), syntaxLabel),
     {
       label: "Sidebar", hint: prefs.sidebarVisible ? "Shown" : "Hidden",
       run: () => update({ sidebarVisible: !prefs.sidebarVisible }),
@@ -69,7 +79,7 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
       run: () => choose("Restore settings from config.toml?", [
         { label: "Cancel", run: () => {} },
         { label: "Restore defaults", danger: true, run: () => update({
-          ...prefsFromConfig(config), theme: undefined, avatars: undefined, images: undefined,
+          ...prefsFromConfig(config), theme: undefined, avatars: undefined, images: undefined, syntax: undefined,
         }) },
       ]),
     },

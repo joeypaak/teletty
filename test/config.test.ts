@@ -79,3 +79,16 @@ test("an existing custom nord palette takes precedence over the new preset", () 
   const { config } = parseConfig({ theme: "nord", themes: { nord: { base: "light", accent: "#abcdef" } } })
   expect(resolveTheme(config, null).theme).toMatchObject({ bg: builtinThemes.light.bg, accent: "#abcdef" })
 })
+
+test("chat.syntax_highlighting accepts off, bundled and extended and warns otherwise", () => {
+  expect(defaultConfig().chat.syntax).toBe("bundled")
+  for (const mode of ["off", "bundled", "extended"] as const) {
+    const { config, warnings } = parseConfig({ chat: { syntax_highlighting: mode } })
+    expect(warnings).toEqual([])
+    expect(config.chat.syntax).toBe(mode)
+  }
+  const bad = parseConfig({ chat: { syntax_highlighting: "shiki" } })
+  expect(bad.config.chat.syntax).toBe("bundled")
+  expect(bad.warnings).toHaveLength(1)
+  expect(bad.warnings[0]).toContain("chat.syntax_highlighting")
+})
