@@ -539,12 +539,28 @@ function App(props: AppProps) {
     ),
   )
 
+  // Leaving the logged-in state clears transient composer/search/overlay UI.
+  createEffect(
+    on(
+      () => tg.auth.kind === "ready",
+      (ready, wasReady) => {
+        if (wasReady && !ready) {
+          compose.reset("")
+          endSearch()
+          setChatOpen(false)
+          while (ui.hasOverlay()) ui.closeOverlay()
+        }
+      },
+    ),
+  )
+
   const openSettings = () => {
     if (ui.hasOverlay()) return
-    ui.openOverlay({
+    let close = () => {}
+    close = ui.openOverlay({
       title: "Settings", placement: "center", width: 54,
       onClose: () => { if (!sidebarShown()) endSearch() },
-      render: () => <Settings config={props.config} store={props.prefs} ui={ui} />,
+      render: () => <Settings config={props.config} store={props.prefs} ui={ui} onLogOut={() => { close(); void actions.logOut() }} />,
     })
   }
 

@@ -7,7 +7,7 @@ import { ellipsize } from "./format"
 import { Menu, type MenuItem } from "./menu"
 import { resolveTheme, useTheme } from "./theme"
 
-export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore }) {
+export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore; onLogOut: () => void }) {
   const theme = useTheme()
   const dims = useTerminalDimensions()
   const { prefs, update } = props.store
@@ -17,6 +17,7 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
 
   const notes: Record<string, string> = {
     "Syntax highlighting": "Extended downloads pinned grammars.",
+    "Log out of Telegram?": "Are you sure you want to log out?",
   }
 
   function choose(title: string, items: MenuItem[], selected = 0) {
@@ -74,6 +75,14 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
         { label: "Restore defaults", danger: true, run: () => update({
           ...prefsFromConfig(config), theme: undefined, avatars: undefined, images: undefined, syntax: undefined,
         }) },
+      ]),
+    },
+    {
+      label: "Log out…",
+      danger: true,
+      run: () => choose("Log out of Telegram?", [
+        { label: "Cancel", run: () => {} },
+        { label: "Log out", danger: true, run: () => props.onLogOut() },
       ]),
     },
   ]

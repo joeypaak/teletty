@@ -172,6 +172,25 @@ export class TdlibService implements TelegramService {
     await this.td.invoke({ _: "registerUser", first_name: firstName, last_name: lastName, disable_notification: true })
   }
 
+  /** Terminate the session, wait for TDLib to close the database, then start a fresh client for login. */
+  async logOut() {
+    const old = this.client
+    if (!old || old.isClosed()) {
+      this.client = this.createClient()
+      return
+    }
+    const closed = new Promise<void>((resolve) => {
+      old.on("update", (u) => {
+        if (u._ === "updateAuthorizationState" && u.authorization_state._ === "authorizationStateClosed") resolve()
+      })
+    })
+    await old.invoke({ _: "logOut" })
+    this.client = undefined
+    this.emit({ type: "auth", state: { kind: "loading" } })
+    await closed
+    this.client = this.createClient()
+  }
+
   async loadChats(list: ChatListRef, limit: number) {
     try {
       await this.td.invoke({ _: "loadChats", chat_list: toTdChatList(list), limit })

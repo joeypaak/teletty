@@ -37,9 +37,23 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
   const viewedUpTo = new Map<string, MessageId>()
   const fetching = new Set<string>()
 
+  const resetSession = () => {
+    requested.clear()
+    loadingLists.clear()
+    loadingHistory.clear()
+    viewedUpTo.clear()
+    fetching.clear()
+    batch(() => {
+      setTg(reconcile({ ...initialTelegramState(), auth: tg.auth, connection: tg.connection, errors: [...tg.errors] }))
+      setView(reconcile({ list: { kind: "main" } }))
+    })
+  }
+
   const dispatch = (event: TelegramEvent) => {
     if (event.type === "error") log.warn("telegram error:", event.message)
+    const wasReady = tg.auth.kind === "ready"
     setTg(produce((s) => reduce(s, event)))
+    if (event.type === "auth" && wasReady && event.state.kind !== "ready") resetSession()
     if (event.type === "auth" && event.state.kind === "ready") {
       void actions.loadInitialChats()
       if (opts.cacheLimitMb) void attempt("trim the media cache", () => telegram.trimCache(opts.cacheLimitMb! * 1024 * 1024))
@@ -77,6 +91,7 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
     submitCode: (code: string) => authStep("login code", () => telegram.submitCode(code.replace(/\D/g, ""))),
     submitPassword: (password: string) => authStep("password", () => telegram.submitPassword(password)),
     register: (first: string, last: string) => authStep("sign up", () => telegram.register(first.trim(), last.trim())),
+    logOut: () => attempt("log out", () => telegram.logOut()),
 
     async loadInitialChats() {
       await Promise.all([actions.loadMoreChats({ kind: "main" }), actions.loadMoreChats({ kind: "archive" })])

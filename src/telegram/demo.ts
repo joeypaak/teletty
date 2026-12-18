@@ -274,6 +274,10 @@ export class DemoService implements TelegramService {
     this.loggedIn()
   }
 
+  async logOut() {
+    this.setAuth({ kind: "waitPhone" })
+  }
+
   async loadChats() {
     for (const c of this.chats) {
       this.emit({ type: "chat", chat: { ...c, lastMessage: this.history.get(c.id)?.at(-1) } })

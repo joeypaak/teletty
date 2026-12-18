@@ -168,3 +168,32 @@ test("Settings → Syntax highlighting toggles code highlighting live and persis
   }
   expect(fnSpan()?.fg.toInts()).toEqual(parseColor(builtinThemes.dracula.accent).toInts())
 })
+
+test("Settings → Log out asks for confirmation before logging out and returns to login", async () => {
+  const app = await renderApp()
+  s = app.setup
+  await click("Settings")
+  await click("Log out…")
+  const prompt = s.captureCharFrame()
+  expect(prompt).toContain("Log out of Telegram?")
+  expect(prompt).toContain("Are you sure you want to log out?")
+
+  // Cancelling keeps the session active and returns to Settings.
+  await click("Cancel")
+  expect(app.store.tg.auth.kind).toBe("ready")
+  expect(s.captureCharFrame()).toContain("Log out…")
+
+  // Confirming logs out, closes overlays, clears session state, and returns to login.
+  await click("Log out…")
+  const cancel = locate(s.captureCharFrame(), "Cancel", 31)
+  await s.mockMouse.click(cancel.x, cancel.y + 1)
+  await s.waitForFrame(f => f.includes("Scan to log in"))
+  expect(app.ui.hasOverlay()).toBe(false)
+  expect(app.store.tg.meId).toBeUndefined()
+  expect(Object.keys(app.store.tg.chats)).toHaveLength(0)
+
+  // Logging back in reloads chats cleanly.
+  app.demo.scanQr()
+  await s.waitForFrame(f => f.includes("Note to self"))
+  expect(app.store.tg.auth.kind).toBe("ready")
+})

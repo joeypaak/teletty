@@ -245,7 +245,10 @@ export function AuthScreen(props: { store: AppStore; focused: boolean }) {
               </box>
             )}
           </Match>
-          <Match when={auth().kind === "closed" || auth().kind === "loggingOut"}>
+          <Match when={auth().kind === "loggingOut"}>
+            <text fg={theme().muted}>Logging out…</text>
+          </Match>
+          <Match when={auth().kind === "closed"}>
             <text fg={theme().muted}>Telegram session closed.</text>
           </Match>
         </Switch>

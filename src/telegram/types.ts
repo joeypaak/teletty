@@ -341,6 +341,8 @@ export interface TelegramService {
   submitCode(code: string): Promise<void>
   submitPassword(password: string): Promise<void>
   register(firstName: string, lastName: string): Promise<void>
+  /** End the current session and return to the login flow. */
+  logOut(): Promise<void>
   /** Ask the backend to load more chats of `list`; they arrive as `chat`/`chatPosition` events.
    *  Resolves to false once every chat in the list is loaded. */
   loadChats(list: ChatListRef, limit: number): Promise<boolean>
