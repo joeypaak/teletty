@@ -3,7 +3,7 @@ import { For } from "solid-js"
 import { commandSpecs, formatKey, type CommandName } from "./keys"
 import { useTheme } from "./theme"
 
-const groups = ["General", "View", "Chats", "Messages"] as const
+const groups = ["General", "View", "Chats", "Messages", "Viewer"] as const
 type Group = (typeof groups)[number]
 
 /** Dialog width for the shortcuts list: two columns when the terminal is wide enough. */

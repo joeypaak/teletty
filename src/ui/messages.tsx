@@ -33,6 +33,8 @@ export interface MessagesProps {
   images: boolean
   onOpenMedia: (m: Message, media: Media) => void
   onCancelDownload: (fileId: number) => void
+  /** Click on a reply's quote: go to the original message. */
+  onJump: (chatId: number, id: MessageId) => void
 }
 
 const mediaContext = (props: MessagesProps): MediaContext => ({
@@ -96,7 +98,7 @@ function MessageBody(props: { message: Message; reveal: boolean; album?: Message
 }
 
 /** "Forwarded from …" and the replied-to message, above the text. */
-function MessageContext(props: { m: Message; tg: TelegramState; width: number; onNeedMessage: MessagesProps["onNeedMessage"] }) {
+function MessageContext(props: { m: Message; tg: TelegramState; width: number; onNeedMessage: MessagesProps["onNeedMessage"]; onJump: MessagesProps["onJump"] }) {
   const theme = useTheme()
   const target = () => {
     const r = props.m.replyTo
@@ -115,7 +117,17 @@ function MessageContext(props: { m: Message; tg: TelegramState; width: number; o
         )}
       </Show>
       <Show when={props.m.replyTo}>
-        <box border={["left"]} customBorderChars={barBorder} borderColor={target() ? peerColor(target()!.sender.id) : theme().faint} paddingLeft={1}>
+        <box
+          border={["left"]}
+          customBorderChars={barBorder}
+          borderColor={target() ? peerColor(target()!.sender.id) : theme().faint}
+          paddingLeft={1}
+          onMouseDown={(e) => {
+            if (e.button !== 0 || !props.m.replyTo) return
+            e.stopPropagation()
+            props.onJump(props.m.replyTo.chatId, props.m.replyTo.messageId)
+          }}
+        >
           <Show when={target()} fallback={<text fg={theme().faint}>Reply to a message</text>}>
             {(t: () => Message) => (
               <text wrapMode="none">
@@ -168,13 +180,14 @@ function SenderAvatar(props: { m: Message; tg: TelegramState; show: boolean; dis
 
 /**
  * Classic layout: messages left-aligned with an accent bar (yours in blue). A sender's
- * consecutive messages form one block: only the first has the name and time. In groups
- * the sender's picture sits beside the block.
+ * consecutive messages form one block: only the first has the name and time, with the
+ * sender's picture (yours included) beside it.
  */
 export function MessageList(props: MessagesProps) {
   const theme = useTheme()
   const media = mediaContext(props)
-  const withAvatars = () => isGroup(props.chat) && props.avatars !== "off"
+  // Every sender's picture, yours too: the list labels every block (unlike bubbles).
+  const withAvatars = () => props.avatars !== "off"
   return (
     <For each={props.messages}>
       {(m, i) => {
@@ -187,7 +200,7 @@ export function MessageList(props: MessagesProps) {
           <Show when={album()?.length !== 0}>
           <box ref={w.ref} onMouseDown={w.onMouseDown} flexDirection="row" gap={1} flexShrink={0} marginTop={first() ? 1 : 0}>
             <Show when={withAvatars()}>
-              <SenderAvatar m={m} tg={props.tg} show={first() && !m.outgoing} display={props.avatars} onNeedFile={props.onNeedFile} />
+              <SenderAvatar m={m} tg={props.tg} show={first()} display={props.avatars} onNeedFile={props.onNeedFile} />
             </Show>
             <box
               flexDirection="column"
@@ -207,7 +220,7 @@ export function MessageList(props: MessagesProps) {
                   <text fg={st().failed ? theme().error : theme().faint}>{st().text}</text>
                 </box>
               </Show>
-              <MessageContext m={m} tg={props.tg} width={textWidth()} onNeedMessage={props.onNeedMessage} />
+              <MessageContext m={m} tg={props.tg} width={textWidth()} onNeedMessage={props.onNeedMessage} onJump={props.onJump} />
               <MessageBody message={m} reveal={props.revealed(m.id)} album={album()} width={textWidth()} media={media} />
               <Show when={!first() && (m.editDate || m.pending || m.failed)}>
                 <text fg={st().failed ? theme().error : theme().faint}>{st().text}</text>
@@ -301,7 +314,7 @@ export function MessageBubbles(props: MessagesProps) {
                     <b>{displayName(props.tg, m.sender)}</b>
                   </text>
                 </Show>
-                <MessageContext m={m} tg={props.tg} width={maxText()} onNeedMessage={props.onNeedMessage} />
+                <MessageContext m={m} tg={props.tg} width={maxText()} onNeedMessage={props.onNeedMessage} onJump={props.onJump} />
                 <Switch>
                   <Match when={inline()}>
                     <box flexDirection="row" gap={2}>

@@ -21,6 +21,7 @@ import { folderTabs } from "./ui/folder-tabs"
 import { Menu, type MenuItem } from "./ui/menu"
 import { RichTextActionsContext, type RichTextActions } from "./ui/rich-text"
 import { freeName, openExternal } from "./ui/open"
+import { MediaViewer, viewable, viewerItems } from "./ui/media-viewer"
 import { links, plainText } from "./telegram/text"
 import type { Media, Message, MessageActions } from "./telegram/types"
 import { bindingsFor, formatKey, type CommandName } from "./ui/keys"
@@ -169,10 +170,44 @@ function App(props: AppProps) {
   const textOf = (m: Message) => contentText(m.content)
   const mediaOf = (m: Message): Media | undefined => (m.content.kind === "media" ? m.content.media : undefined)
 
-  // --- Media: open with the system's viewer or player, or save a copy
-  const openMedia = async (_m: Message, media: Media) => {
+  // --- Media: photos and videos in the pop-up viewer; files with the system's app; saving a copy
+  const openExternally = async (media: Media) => {
     const file = await actions.fetchFile(media.file.id)
     if (file?.path) open(file.path)
+  }
+  const openViewer = (m: Message, media: Media) => {
+    if (ui.hasOverlay()) return
+    const chatId = m.chatId
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: "center",
+      width: dims().width - 4,
+      render: () => (
+        <MediaViewer
+          store={store}
+          items={() => viewerItems(tg.messages[chatId] ?? [])}
+          start={{ message: m, media }}
+          width={dims().width - 10}
+          height={dims().height - 4}
+          keys={props.keys}
+          onExternal={(i) => void openExternally(i.media)}
+          onSave={(i) => void saveMedia(i.message, i.media)}
+          onClose={() => close()}
+        />
+      ),
+    })
+  }
+  /** Go to a replied-to message: load older history until it's there, then select it (which scrolls to it). */
+  const jumpTo = async (chatId: number, messageId: number) => {
+    if (chatId !== store.view.selectedChatId) return ui.toast("info", "The original message is in another chat")
+    if (await actions.loadUntil(chatId, messageId)) compose.select(messageId)
+    else ui.toast("info", "The original message was deleted or is too far back")
+  }
+
+  /** Click or Alt+O: photos and videos in the viewer (when pictures are on), anything else in its app. */
+  const openMedia = (m: Message, media: Media) => {
+    if (props.config.media.images === "inline" && viewable(media)) openViewer(m, media)
+    else void openExternally(media)
   }
   const saveMedia = async (m: Message, media: Media) => {
     const file = await actions.fetchFile(media.file.id)
@@ -238,11 +273,19 @@ function App(props: AppProps) {
     if (media) {
       const f = tg.files[media.file.id]
       if (f?.downloading) items.push({ label: "Cancel download", run: () => void actions.cancelDownload(media.file.id) })
-      else items.push({ label: media.kind === "photo" ? "Open in viewer" : "Open", hint: "Alt+O", run: () => void openMedia(m, media) })
+      else {
+        const inViewer = props.config.media.images === "inline" && viewable(media)
+        items.push({ label: inViewer ? "View" : "Open", hint: "Alt+O", run: () => openMedia(m, media) })
+        if (inViewer) items.push({ label: "Open in another app", run: () => void openExternally(media) })
+      }
       items.push({ label: "Save to Downloads", run: () => void saveMedia(m, media) })
     }
     if (can?.canReply ?? true) items.push({ label: "Reply", hint: "Alt+R", run: () => compose.reply(m.id) })
     if (can?.canEdit) items.push({ label: "Edit", hint: "Alt+E", run: () => startEdit(m) })
+    if (m.replyTo) {
+      const r = m.replyTo
+      items.push({ label: "Go to the original", run: () => void jumpTo(r.chatId, r.messageId) })
+    }
     if (t?.text) items.push({ label: "Copy text", hint: "Alt+C", run: () => copy(plainText({ ...t, entities: [] })) })
     const spoilers = (t && t.entities.some((e) => e.type.kind === "spoiler")) || media?.spoiler
     if (spoilers && !compose.state.revealed[m.id]) items.push({ label: "Reveal spoilers", run: () => compose.reveal(m.id) })
@@ -458,7 +501,7 @@ function App(props: AppProps) {
           run: () => {
             const m = selectedMessage()
             const media = m && mediaOf(m)
-            if (m && media) void openMedia(m, media)
+            if (m && media) openMedia(m, media)
           },
         },
         { name: "message.delete", run: withSelected((m, can) => can && (can.canDeleteForAll || can.canDeleteForSelf) && confirmDelete(m, can)) },
@@ -522,7 +565,8 @@ function App(props: AppProps) {
           onToggleSidebar={toggleSidebar}
           onPickWallpaper={pickWallpaper}
           images={props.config.media.images === "inline"}
-          onOpenMedia={(m, media) => void openMedia(m, media)}
+          onOpenMedia={openMedia}
+          onJump={(chatId, id) => void jumpTo(chatId, id)}
           />
           </RichTextActionsContext.Provider>
         </Show>

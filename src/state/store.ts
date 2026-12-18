@@ -126,6 +126,19 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
 
     isLoadingOlder: (chatId: ChatId) => loadingHistory.has(chatId),
 
+    /**
+     * Load older pages until `messageId` is in the history (to jump to a replied-to message).
+     * Gives up at the start of the chat or after `maxPages`. True if it's loaded.
+     */
+    async loadUntil(chatId: ChatId, messageId: MessageId, maxPages = 40): Promise<boolean> {
+      const has = () => !!tg.messages[chatId]?.some((m) => m.id === messageId)
+      for (let page = 0; !has() && !tg.historyStart[chatId] && page < maxPages; page++) {
+        if (loadingHistory.has(chatId)) await new Promise((r) => setTimeout(r, 20))
+        else await actions.loadOlder(chatId)
+      }
+      return has()
+    },
+
     /** Report messages on screen. Only unread incoming ones are sent, each once. */
     markViewed(chatId: ChatId, messageIds: MessageId[]) {
       const chat = tg.chats[chatId]

@@ -70,6 +70,8 @@ export interface ChatViewProps {
   /** Draw photos and videos (`media.images`). */
   images: boolean
   onOpenMedia: (m: Message, media: Media) => void
+  /** A reply's quote was clicked: go to the original. */
+  onJump: (chatId: ChatId, messageId: MessageId) => void
 }
 
 /** Rows from the top at which scrolling up starts loading older messages. */
@@ -149,9 +151,12 @@ export function ChatView(props: ChatViewProps) {
     on(
       () => compose.state.selected,
       (id) => {
-        const node = id === undefined ? undefined : nodes.get(id)
-        if (node && scroll) scroll.scrollChildIntoView(node, { align: "nearest", inset: 1 })
-        else if (id === undefined) scroll?.scrollTo(Infinity)
+        // After layout: a jump may have just loaded older pages above.
+        if (id === undefined) return scroll?.scrollTo(Infinity)
+        scroll?.afterLayout(() => {
+          const node = nodes.get(id)
+          if (node && scroll) scroll.scrollChildIntoView(node, { align: "nearest", inset: 1 })
+        })
       },
       { defer: true },
     ),
@@ -184,6 +189,7 @@ export function ChatView(props: ChatViewProps) {
     onNeedFile: actions.downloadFile,
     images: props.images,
     onOpenMedia: props.onOpenMedia,
+    onJump: props.onJump,
     onCancelDownload: (id: number) => void actions.cancelDownload(id),
   })
   // New messages, another chat, or the window coming back into focus: look again once laid out.

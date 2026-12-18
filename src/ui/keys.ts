@@ -6,7 +6,7 @@
 export interface CommandSpec {
   title: string
   /** Section in the help overlay. */
-  group: "General" | "View" | "Chats" | "Messages"
+  group: "General" | "View" | "Chats" | "Messages" | "Viewer"
   keys: string[]
 }
 
@@ -37,7 +37,15 @@ export const commandSpecs = {
   "message.editLast": { title: "Edit your last message (empty box)", group: "Messages", keys: ["up"] },
   "message.forward": { title: "Forward the selected message", group: "Messages", keys: ["alt+f"] },
   "message.copy": { title: "Copy the selected message", group: "Messages", keys: ["alt+c"] },
-  "message.open": { title: "Open the selected photo, video or file", group: "Messages", keys: ["alt+o"] },
+  "message.open": { title: "View the selected photo or video, or open the file", group: "Messages", keys: ["alt+o"] },
+  "viewer.prev": { title: "Previous photo or video", group: "Viewer", keys: ["left"] },
+  "viewer.next": { title: "Next photo or video", group: "Viewer", keys: ["right"] },
+  "viewer.play": { title: "Play / pause", group: "Viewer", keys: ["space"] },
+  "viewer.back": { title: "Back 5 seconds", group: "Viewer", keys: ["shift+left", "j"] },
+  "viewer.forward": { title: "Forward 5 seconds", group: "Viewer", keys: ["shift+right", "l"] },
+  "viewer.mute": { title: "Sound on / off", group: "Viewer", keys: ["m"] },
+  "viewer.external": { title: "Open in another app", group: "Viewer", keys: ["o"] },
+  "viewer.save": { title: "Save to Downloads", group: "Viewer", keys: ["s"] },
   "message.delete": { title: "Delete the selected message", group: "Messages", keys: ["delete"] },
   "message.cancel": { title: "Cancel reply, edit or selection", group: "Messages", keys: ["escape"] },
 } satisfies Record<string, CommandSpec>

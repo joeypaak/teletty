@@ -97,35 +97,56 @@ test("photos, the album, GIF, video, file, voice and sticker all show", async ()
   expect(frame).toContain("Photo, Guess the colors.") // chat list
 })
 
-test("clicking a photo opens the full-size file in the system viewer", async () => {
+const inViewer = (f: string) => f.includes("open in app") && f.includes(" of 7")
+
+test("clicking a photo opens the viewer with the full-size photo; ←/→ browse; Esc closes", async () => {
   const app = await photoClub()
-  // Scroll to the top, where Bob's Mandelbrot photo is.
   for (let i = 0; i < 60; i++) setup!.mockMouse.scroll(60, 20, "up")
   await setup!.waitForFrame((f) => inChat(f, "Seahorse valley"))
   await settle(setup!)
   await click(setup!, "Seahorse valley", MouseButtons.LEFT, -3)
-  await setup!.waitForFrame(() => app.opened.length === 1)
-  expect(app.opened[0]).toEndWith("assets/demo/mandelbrot.jpg")
+  await until(setup!, (f) => inViewer(f) && f.includes("1 of 7") && f.includes("Bob ·"))
+  expect(app.store.tg.files[902]?.done).toBe(true) // the full size, not just the preview
+  expect(app.opened).toEqual([])
+  setup!.mockInput.pressArrow("right")
+  await until(setup!, (f) => f.includes("2 of 7") && f.includes("Alice Morse ·") && f.includes("Three wallpaper ideas"))
+  const next = locate(setup!.captureCharFrame(), "›") // the viewer spans the whole window
+  await setup!.mockMouse.click(next.x, next.y)
+  await until(setup!, (f) => f.includes("3 of 7"))
+  setup!.mockInput.pressKey("o")
+  await until(setup!, () => app.opened.length === 1)
+  expect(app.opened[0]).toEndWith("rule110.jpg")
+  setup!.mockInput.pressEscape()
+  await Bun.sleep(100)
+  await until(setup!, (f) => !inViewer(f))
 })
 
-test("clicking a video downloads it with progress, then plays it; a second click cancels", async () => {
+test("a video downloads with progress, then plays in the viewer with controls", async () => {
   const app = await photoClub()
   await click(setup!, "▶ 0:04")
-  await until(setup!, (f) => inChat(f, "↓ ") && inChat(f, "click to cancel"))
-  await until(setup!, () => app.opened.length === 1)
-  expect(app.opened[0]).toEndWith("zoom.mp4")
-  await until(setup!, (f) => inChat(f, "▶ 0:04 · 131 KB"))
-
-  // Again, but cancel halfway: nothing opens.
-  app.store.dispatch({ type: "file", file: { id: 909, done: false, size: 131 * 1024 } }) // forget the finished download
-  await click(setup!, "▶ 0:04")
-  await until(setup!, (f) => inChat(f, "click to cancel"))
-  await click(setup!, "click to cancel")
-  await until(setup!, (f) => inChat(f, "▶ 0:04 · 131 KB"))
-  await Bun.sleep(700)
-  expect(app.opened.length).toBe(1)
+  await until(setup!, (f) => inViewer(f) && f.includes("Downloading…"))
+  await until(setup!, (f) => f.includes("6 of 7") && f.includes("⏸") && f.includes("0:04") && f.includes("Sound on"))
+  setup!.mockInput.pressKey(" ")
+  await until(setup!, (f) => f.includes("▶ 0:0"))
+  setup!.mockInput.pressKey("m")
+  await until(setup!, (f) => f.includes("Sound off"))
+  expect(app.store.tg.files[909]?.done).toBe(true)
+  expect(app.opened).toEqual([])
+  // Back to the GIF: no play controls, it just loops.
+  setup!.mockInput.pressArrow("left")
+  await until(setup!, (f) => f.includes("5 of 7") && !f.includes("Sound"))
 })
 
+test("files still open in their app; leaving a video mid-download stops it", async () => {
+  const app = await photoClub()
+  await click(setup!, "▶ 0:04")
+  await until(setup!, (f) => f.includes("Downloading…"))
+  setup!.mockInput.pressArrow("left")
+  await until(setup!, (f) => f.includes("5 of 7"))
+  await settle(setup!)
+  expect(app.store.tg.files[909]?.done).toBe(false)
+  expect(app.store.tg.files[909]?.downloading).toBeFalsy()
+})
 test("a download in progress can be cancelled", async () => {
   const app = await photoClub()
   // Start through the keyboard: select the video message, Alt+O.
@@ -159,20 +180,12 @@ test("files open on click; right-click → Save to Downloads copies them without
   expect(app.ui.toasts().at(-1)?.text).toContain("teletty-roadmap (2).md")
 })
 
-test("Ctrl+↑ treats an album as one message; Alt+O opens the selected media", async () => {
-  const app = await photoClub()
-  for (let i = 0; i < 5; i++) setup!.mockInput.pressArrow("up", { ctrl: true }) // spoiler, sticker, voice, file, video
+test("Ctrl+↑ treats an album as one message; Alt+O views the selected media", async () => {
+  await photoClub()
+  for (let i = 0; i < 7; i++) setup!.mockInput.pressArrow("up", { ctrl: true }) // spoiler, sticker, voice, file, video, GIF, album
   setup!.mockInput.pressKey("o", { meta: true })
-  await until(setup!, () => app.opened.length === 1)
-  expect(app.opened[0]).toEndWith("zoom.mp4")
-  for (let i = 0; i < 2; i++) setup!.mockInput.pressArrow("up", { ctrl: true }) // GIF, album
-  await settle(setup!)
-  expect(app.store.tg.messages[15]?.find((m) => m.id === 301)).toBeDefined()
-  setup!.mockInput.pressKey("o", { meta: true })
-  await until(setup!, () => app.opened.length === 2)
-  expect(app.opened[1]).toEndWith("life.jpg") // the album's first photo
+  await until(setup!, (f) => inViewer(f) && f.includes("2 of 7")) // the album's first photo
 })
-
 test('media.images = "cards" shows every kind as a card', async () => {
   const config = defaultConfig()
   config.media.images = "cards"
@@ -180,4 +193,14 @@ test('media.images = "cards" shows every kind as a card', async () => {
   const frame = setup!.captureCharFrame()
   expect(inChat(frame, "IMG")).toBe(true)
   expect(inChat(frame, "▀▀▀▀")).toBe(false) // no pictures drawn
+})
+test("clicking a reply's quote jumps to the original, loading older messages", async () => {
+  const app = await renderApp({ height: 40 })
+  setup = app.setup
+  await app.store.actions.selectChat(12)
+  await setup.waitForFrame((f) => inChat(f, "TDLib baseline is in."))
+  expect(app.store.tg.messages[12]?.some((m) => m.id === 104)).toBe(false) // #5 isn't loaded yet
+  await click(setup, "#5 Toasts stack nicely now.")
+  await until(setup, () => app.store.view.selectedChatId === 12 && app.store.tg.messages[12]!.some((m) => m.id === 104))
+  await until(setup, (f) => f.split("\n").some((l) => l.indexOf("#5 Toasts stack nicely now.", CHAT_X) >= 0 && !l.includes("Alice Morse  #5")))
 })

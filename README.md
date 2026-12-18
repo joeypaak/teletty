@@ -33,8 +33,10 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Click a message    | Reveal its spoilers |
 | Click a link       | Open it in the browser (asks first when the text hides the address) |
 | Click code or a code block | Copy it |
-| Click a photo, video or file | Open it with your system's viewer or player (click again to cancel a download) |
-| Alt+O              | Open the selected message's photo, video or file |
+| Click a photo or video | View it in a pop-up: ←/→ browse, Space play/pause, Shift+←/→ seek, M sound, O open in another app, S save, Esc close |
+| Click a file       | Open it in its app (click again to cancel a download) |
+| Alt+O              | View or open the selected message's media |
+| Click a reply's quote | Jump to the original message |
 | Ctrl+K, or click the search box | Search chats, people and @usernames (↑/↓, Enter; Esc clears) |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
