@@ -59,7 +59,7 @@ Out of v1: desktop notifications, typing and online status, sending voice messag
 | Images (Q12) | `<image protocol="auto">`: Kitty, sixel, or half-block fallback. A setting switches to `[Photo …]` text cards. Clicking an image opens the pop-up viewer. |
 | Search (Q29) | In steps: (a) chats, contacts and public usernames via Ctrl+K; (b) messages in the open chat; (c) messages across all chats. |
 | Connection and errors (Q33) | Thin top banner (Waiting for network / Connecting / Updating). Our own toasts for errors (Q38). |
-| Copying (Q34) | Mouse selection copies. Context menu has "Copy text" and "Copy link to message". Clipboard via OSC 52, so it works over SSH. |
+| Copying (Q34) | Mouse selection copies. Context menu has "Copy text" and "Copy link to message". Text uses OSC 52 over SSH. Right-click → Copy image (or select a message and use Alt+M) for photos, album tiles, static stickers and JPEG/PNG/WebP/AVIF/HEIC documents. In the viewer, right-click a photo or press C. Check TDLib can_be_saved, fetch the full file and convert to PNG with Bun.Image (40 MP limit). Write to the local desktop via AppKit on macOS or wl-copy/xclip on Linux. |
 | Long lists (Q36) | First a limited window of about 150 rows per list using `<scrollbox>` `anchor()`. Build a full on-screen-only list only if profiling shows a need. |
 | Config (Q19) | `~/.config/teletty/config.toml` for settings, keybindings and theme. An in-app settings screen later. |
 | Themes (Q20) | Built-in dark and light themes picked automatically from `renderer.themeMode`, plus custom themes in config. Colors are named tokens so a `terminal` theme (the terminal's 16-color palette, `RGBA.fromIndex`) can be added later. |

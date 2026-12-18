@@ -25,6 +25,7 @@ export async function renderApp(
   const quit = { called: 0 }
   const opened: string[] = []
   const copied: string[] = []
+  const images: Uint8Array[] = []
   const setup = await testRender(
     () => (
       <Root
@@ -38,6 +39,7 @@ export async function renderApp(
         warnings={opts.warnings ?? []}
         onQuit={() => quit.called++}
         onOpenUrl={(url) => opened.push(url) > 0}
+        imageClipboard={async png => { images.push(png) }}
         clipboard={(text) => copied.push(text) > 0}
         downloadsDir={opts.downloadsDir ?? "/nonexistent/teletty-test-downloads"}
       />
@@ -46,7 +48,7 @@ export async function renderApp(
   )
   // Logged out: wait for the login screen instead of the chats.
   await setup.waitForFrame((f) => (opts.demo?.loggedOut ? f.includes("Telegram in your terminal") : f.includes("Note to self")))
-  return { store, ui, prefs, saved, setup, timers, quit, demo, opened, copied }
+  return { store, ui, prefs, saved, setup, timers, quit, demo, opened, copied, images }
 }
 
 /** Find the cell position of the first occurrence of `needle` in the frame, at or right of column `fromX`. */

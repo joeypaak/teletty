@@ -47,6 +47,7 @@ export const commandSpecs = {
   "viewer.forward": { title: "Forward 5 seconds", group: "Viewer", keys: ["shift+right", "l"] },
   "viewer.mute": { title: "Sound on / off", group: "Viewer", keys: ["m"] },
   "viewer.external": { title: "Open in another app", group: "Viewer", keys: ["o"] },
+  "viewer.copy": { title: "Copy photo", group: "Viewer", keys: ["c"] },
   "viewer.save": { title: "Save to Downloads", group: "Viewer", keys: ["s"] },
   "viewer.show": { title: "Show the message in the chat", group: "Viewer", keys: ["return"] },
   "message.delete": { title: "Delete the selected message", group: "Messages", keys: ["delete"] },

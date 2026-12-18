@@ -32,7 +32,7 @@ export function fitCells(w: number | undefined, h: number | undefined, cols: num
 
 const SEEK = 5
 
-const viewerCommands = ["viewer.prev", "viewer.next", "viewer.play", "viewer.back", "viewer.forward", "viewer.mute", "viewer.external", "viewer.save", "viewer.show"] as const satisfies readonly CommandName[]
+const viewerCommands = ["viewer.prev", "viewer.next", "viewer.play", "viewer.back", "viewer.forward", "viewer.mute", "viewer.external", "viewer.save", "viewer.copy", "viewer.show"] as const satisfies readonly CommandName[]
 
 export interface MediaViewerProps {
   store: AppStore
@@ -44,6 +44,7 @@ export interface MediaViewerProps {
   height: number
   keys: Record<CommandName, string[]>
   onExternal: (item: ViewerItem) => void
+  onCopy: (item: ViewerItem) => void
   onSave: (item: ViewerItem) => void
   /** Close the viewer and point at the item's message in the chat. */
   onShow: (item: ViewerItem) => void
@@ -93,6 +94,9 @@ export function MediaViewer(props: MediaViewerProps) {
     const next = items()[index() + delta]
     if (next) setCurrent(next.message.id)
   }
+  const copyPhoto = () => {
+    if (!isVideo()) props.onCopy(item())
+  }
   const toggle = () => {
     if (!video) return
     video.toggle()
@@ -109,6 +113,7 @@ export function MediaViewer(props: MediaViewerProps) {
       { name: "viewer.forward", run: () => seek(SEEK) },
       { name: "viewer.mute", run: () => setMuted((m) => !m) },
       { name: "viewer.external", run: () => props.onExternal(item()) },
+      { name: "viewer.copy", run: copyPhoto },
       { name: "viewer.save", run: () => props.onSave(item()) },
       { name: "viewer.show", run: () => props.onShow(item()) },
     ],
@@ -148,6 +153,7 @@ export function MediaViewer(props: MediaViewerProps) {
       isVideo() && !loops() && `${k("viewer.play")} play/pause`,
       isVideo() && !loops() && `${k("viewer.back")}/${k("viewer.forward")} seek`,
       isVideo() && !loops() && `${k("viewer.mute")} sound`,
+      !isVideo() && `${k("viewer.copy")} copy image`,
       `${k("viewer.show")} show in chat`,
       `${k("viewer.external")} open in app`,
       `${k("viewer.save")} save`,
@@ -201,7 +207,7 @@ export function MediaViewer(props: MediaViewerProps) {
               />
             )}
           </Match>
-          <Match when={still()}>{(src: () => string | Buffer) => <image source={src()} fit="fit" width={box().cols} height={box().rows} />}</Match>
+          <Match when={still()}>{(src: () => string | Buffer) => <image source={src()} onMouseDown={e => { if (e.button === 2) copyPhoto() }} fit="fit" width={box().cols} height={box().rows} />}</Match>
         </Switch>
       </box>
 

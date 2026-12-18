@@ -196,6 +196,7 @@ export type MessageOrigin = { kind: "user"; userId: UserId } | { kind: "chat"; c
 
 /** What the user may do with a message (TDLib's getMessageProperties). */
 export interface MessageActions {
+  canSave: boolean
   canReply: boolean
   canEdit: boolean
   canDeleteForSelf: boolean

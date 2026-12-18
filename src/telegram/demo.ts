@@ -401,6 +401,7 @@ export class DemoService implements TelegramService {
     const m = await this.getMessage(chatId, messageId)
     const kind = this.chats.find((c) => c.id === chatId)?.kind
     return {
+      canSave: true,
       canReply: true,
       canEdit: m.outgoing && m.content.kind === "text",
       canDeleteForSelf: kind === "private" || kind === "group",

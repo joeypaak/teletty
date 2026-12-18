@@ -35,7 +35,7 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Click a message    | Reveal its spoilers |
 | Click a link       | Open it in the browser (asks first when the text hides the address) |
 | Click code or a code block | Copy it |
-| Click a photo or video | View it in a pop-up: ←/→ browse, Space play/pause, Shift+←/→ seek, M sound, O open in another app, S save, Enter show in chat, Esc close |
+| Click a photo or video | View it in a pop-up: ←/→ browse, Space play/pause, Shift+←/→ seek, M sound, O open in another app, S save, C copy photo, Enter show in chat, Esc close |
 | Click a file       | Open it in its app (click again to cancel a download) |
 | Alt+O              | View or open the selected message's media |
 | Click a reply's quote | Jump to the original message |
@@ -100,6 +100,8 @@ The bubble layout can show faint ASCII art behind the messages. Besides the buil
 ## Profile pictures
 
 Click **Show in chat** in the viewer header or press Enter to close the viewer and highlight the current message. For an album, this highlights the whole album.
+
+Right-click a photo, album tile, static WebP sticker or supported image attachment and choose **Copy image**. In the viewer, right-click the photo or press **C** to copy it directly. This puts a full-size PNG on the desktop clipboard of the computer running teletty. macOS uses the system pasteboard; Linux needs `wl-copy` (Wayland) or `xclip` (X11). Image copying requires permission to save the message and does not travel over OSC 52.
 
 Static WebP stickers appear inline. Animated and video stickers use a still thumbnail when available. Cards mode and stickers without a usable image show the emoji.
 

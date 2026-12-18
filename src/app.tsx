@@ -22,6 +22,7 @@ import { ChatPicker } from "./ui/chat-picker"
 import { folderTabs } from "./ui/folder-tabs"
 import { Menu, type MenuItem } from "./ui/menu"
 import { RichTextActionsContext, type RichTextActions } from "./ui/rich-text"
+import { copyPng } from "./ui/image-clipboard"
 import { freeName, openExternal } from "./ui/open"
 import { MediaViewer, viewable, viewerItems } from "./ui/media-viewer"
 import { links, plainText } from "./telegram/text"
@@ -50,6 +51,7 @@ export interface AppProps {
   onQuit?: () => void
   /** Opens a URL in the browser; false if that failed. Defaults to the system opener. Tests record instead. */
   onOpenUrl?: (url: string) => boolean
+  imageClipboard?: (png: Uint8Array) => Promise<void>
   /** Puts text on the clipboard; false if the terminal refused. Defaults to OSC 52. */
   clipboard?: (text: string) => boolean
   /** Where "Save to Downloads" puts files. Defaults to ~/Downloads. */
@@ -193,6 +195,7 @@ function App(props: AppProps) {
           height={dims().height - 4}
           keys={props.keys}
           onExternal={(i) => void openExternally(i.media)}
+          onCopy={(i) => void copyImage(i.message)}
           onSave={(i) => void saveMedia(i.message, i.media)}
           onShow={(i) => {
             close()
@@ -224,6 +227,32 @@ function App(props: AppProps) {
   const openMedia = (m: Message, media: Media) => {
     if (props.config.media.images === "inline" && viewable(media)) openViewer(m, media)
     else void openExternally(media)
+  }
+  const imageFile = (m: Message) => {
+    const c = m.content
+    if (c.kind === "sticker" && c.sticker?.format === "webp") return c.sticker.file
+    if (c.kind !== "media") return
+    const media = c.media
+    if (media.kind === "photo" || (media.kind === "document" && /^image\/(png|jpeg|webp|avif|heic)$/i.test(media.mimeType ?? ""))) return media.file
+  }
+
+  const copyImage = async (m: Message, can?: MessageActions) => {
+    const image = imageFile(m)
+    if (!image) return
+    const permissions = can ?? await actions.messageActions(m.chatId, m.id)
+    if (!permissions?.canSave) {
+      ui.toast("error", permissions ? "This image is protected" : "Couldn't check image permissions")
+      return
+    }
+    const file = await actions.fetchFile(image.id)
+    if (!file?.path) return
+    try {
+      const png = await new Bun.Image(Bun.file(file.path), { maxPixels: 40_000_000 }).png().bytes()
+      await (props.imageClipboard ?? copyPng)(png)
+      ui.toast("success", "Image copied")
+    } catch (error) {
+      ui.toast("error", error instanceof Error ? error.message : "Couldn't copy image")
+    }
   }
   const saveMedia = async (m: Message, media: Media) => {
     const file = await actions.fetchFile(media.file.id)
@@ -331,6 +360,7 @@ function App(props: AppProps) {
     const url = t ? links(t)[0] : undefined
     const media = mediaOf(m)
     const items: MenuItem[] = []
+    if (can?.canSave && imageFile(m)) items.push({ label: "Copy image", run: () => void copyImage(m, can) })
     if (media) {
       const f = tg.files[media.file.id]
       if (f?.downloading) items.push({ label: "Cancel download", run: () => void actions.cancelDownload(media.file.id) })

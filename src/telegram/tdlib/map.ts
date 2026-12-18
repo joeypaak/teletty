@@ -289,6 +289,7 @@ export function mapOrigin(o: Td.MessageOrigin): MessageOrigin {
 
 export function mapActions(p: Td.messageProperties): MessageActions {
   return {
+    canSave: p.can_be_saved,
     canReply: p.can_be_replied,
     canEdit: p.can_be_edited,
     canDeleteForSelf: p.can_be_deleted_only_for_self,
