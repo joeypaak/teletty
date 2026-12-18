@@ -18,12 +18,6 @@ export function listTime(unix: number, now = Date.now()): string {
   return d.toLocaleDateString([], { day: "numeric", month: "short" })
 }
 
-export function messageBody(m: Message): string {
-  const c = m.content
-  if (c.kind === "text") return c.text.text
-  return c.caption?.text ? `[${c.label}] ${c.caption.text}` : `[${c.label}]`
-}
-
 export function chatSubtitle(chat: Chat): string {
   switch (chat.kind) {
     case "private":
@@ -52,4 +46,26 @@ export function ellipsize(s: string, width: number): string {
     used += w
   }
   return out + "…"
+}
+
+/** "2.3 MB", "640 KB", "12 B". */
+export function fileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ["KB", "MB", "GB", "TB"]
+  let n = bytes / 1024
+  let u = 0
+  while (n >= 1024 && u < units.length - 1) {
+    n /= 1024
+    u++
+  }
+  return `${n >= 10 || u === 0 ? Math.round(n) : n.toFixed(1)} ${units[u]}`
+}
+
+/** "0:07", "12:30", "1:02:03". */
+export function duration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const ss = String(s % 60).padStart(2, "0")
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`
 }

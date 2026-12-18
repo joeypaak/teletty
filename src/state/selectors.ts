@@ -1,4 +1,4 @@
-import type { Chat, ChatListRef, Message, MessageOrigin } from "../telegram/types"
+import type { Chat, ChatListRef, FormattedText, Media, Message, MessageContent, MessageOrigin } from "../telegram/types"
 import { plainText } from "../telegram/text"
 import { sameList, type TelegramState } from "./reducer"
 
@@ -20,13 +20,58 @@ export function displayName(state: TelegramState, sender: { kind: "user" | "chat
   return u ? [u.firstName, u.lastName].filter(Boolean).join(" ") || (u.username ?? "Deleted account") : "Unknown user"
 }
 
+/** The text of a message, or a media message's caption. */
+export function contentText(c: MessageContent): FormattedText | undefined {
+  return c.kind === "text" ? c.text : c.kind === "sticker" ? undefined : c.caption
+}
+
+const mediaNames: Record<Media["kind"], string> = {
+  photo: "Photo",
+  video: "Video",
+  animation: "GIF",
+  videoNote: "Video message",
+  document: "File",
+  audio: "Audio",
+  voice: "Voice message",
+}
+
+/** A short name for what a media message holds: "Photo", the file's name, "Artist – Song". */
+export function mediaLabel(m: Media): string {
+  if (m.kind === "document") return m.fileName || "File"
+  if (m.kind === "audio") return [m.performer, m.title].filter(Boolean).join(" – ") || m.fileName || "Audio"
+  return mediaNames[m.kind]
+}
+
+/** "Photo", "🎉 Sticker", "Poll"… for anything that isn't plain text. */
+export function contentLabel(c: MessageContent): string | undefined {
+  if (c.kind === "media") return mediaLabel(c.media)
+  if (c.kind === "sticker") return `${c.emoji} Sticker`.trim()
+  if (c.kind === "unsupported") return c.label
+  return undefined
+}
+
 /** One-line preview of a message for the chat list. */
 export function previewText(chat: Chat): string {
   const c = chat.lastMessage?.content
   if (!c) return ""
-  const s = c.kind === "text" ? plainText(c.text) : c.caption?.text ? `${c.label}, ${plainText(c.caption)}` : c.label
+  const text = contentText(c)
+  const label = contentLabel(c)
+  const s = label ? (text?.text ? `${label}, ${plainText(text)}` : label) : text ? plainText(text) : ""
   return s.replace(/\s+/g, " ")
 }
+/**
+ * Messages sent as one album are drawn together, at the first of them. Returns the album's
+ * messages at its first one, `[]` for the others (drawn already), `undefined` outside albums.
+ */
+export function albumAt(messages: readonly Message[], i: number): Message[] | undefined {
+  const m = messages[i]
+  if (!m?.albumId) return undefined
+  if (messages[i - 1]?.albumId === m.albumId) return []
+  const out = [m]
+  for (let k = i + 1; messages[k]?.albumId === m.albumId; k++) out.push(messages[k]!)
+  return out.length > 1 ? out : undefined
+}
+
 /** Consecutive messages from one sender within this many seconds read as one block. */
 export const GROUP_WINDOW = 10 * 60
 

@@ -37,6 +37,7 @@ export const commandSpecs = {
   "message.editLast": { title: "Edit your last message (empty box)", group: "Messages", keys: ["up"] },
   "message.forward": { title: "Forward the selected message", group: "Messages", keys: ["alt+f"] },
   "message.copy": { title: "Copy the selected message", group: "Messages", keys: ["alt+c"] },
+  "message.open": { title: "Open the selected photo, video or file", group: "Messages", keys: ["alt+o"] },
   "message.delete": { title: "Delete the selected message", group: "Messages", keys: ["delete"] },
   "message.cancel": { title: "Cancel reply, edit or selection", group: "Messages", keys: ["escape"] },
 } satisfies Record<string, CommandSpec>

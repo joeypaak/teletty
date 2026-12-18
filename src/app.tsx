@@ -1,3 +1,5 @@
+import { homedir } from "node:os"
+import { basename, extname, join } from "node:path"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import { KeymapProvider, useBindings } from "@opentui/keymap/solid"
 import { CliRenderEvents, type TerminalCapabilities } from "@opentui/core"
@@ -6,7 +8,7 @@ import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-
 import type { Config } from "./config/config"
 import { createComposeStore } from "./state/compose"
 import { findMessage, sameList } from "./state/reducer"
-import { displayName } from "./state/selectors"
+import { albumAt, contentText, displayName } from "./state/selectors"
 import { SIDEBAR_MAX, SIDEBAR_MIN, type PrefsStore } from "./state/prefs"
 import type { AppStore } from "./state/store"
 import type { UiStore } from "./state/ui"
@@ -18,9 +20,9 @@ import { ChatPicker } from "./ui/chat-picker"
 import { folderTabs } from "./ui/folder-tabs"
 import { Menu, type MenuItem } from "./ui/menu"
 import { RichTextActionsContext, type RichTextActions } from "./ui/rich-text"
-import { openExternal } from "./ui/open"
+import { freeName, openExternal } from "./ui/open"
 import { links, plainText } from "./telegram/text"
-import type { Message, MessageActions } from "./telegram/types"
+import type { Media, Message, MessageActions } from "./telegram/types"
 import { bindingsFor, formatKey, type CommandName } from "./ui/keys"
 import { OverlayHost } from "./ui/overlay-host"
 import { ResizeHandle } from "./ui/resize-handle"
@@ -47,6 +49,8 @@ export interface AppProps {
   onOpenUrl?: (url: string) => boolean
   /** Puts text on the clipboard; false if the terminal refused. Defaults to OSC 52. */
   clipboard?: (text: string) => boolean
+  /** Where "Save to Downloads" puts files. Defaults to ~/Downloads. */
+  downloadsDir?: string
 }
 
 /** Providers that need the renderer: keymap and theme. */
@@ -155,13 +159,35 @@ function App(props: AppProps) {
   }
   /** Ctrl+↑ from nothing picks the newest message; Ctrl+↓ past the newest drops the selection. */
   const moveMessageSelection = (delta: number) => {
-    const list = openMessages()
+    const all = openMessages()
+    const list = all.filter((_, i) => albumAt(all, i)?.length !== 0) // an album is one stop
     if (list.length === 0) return
     const i = list.findIndex((m) => m.id === compose.state.selected)
     const next = i < 0 ? (delta < 0 ? list.length - 1 : -1) : i + delta
     compose.select(next >= 0 && next < list.length ? list[next]!.id : undefined)
   }
-  const textOf = (m: Message) => (m.content.kind === "text" ? m.content.text : m.content.caption)
+  const textOf = (m: Message) => contentText(m.content)
+  const mediaOf = (m: Message): Media | undefined => (m.content.kind === "media" ? m.content.media : undefined)
+
+  // --- Media: open with the system's viewer or player, or save a copy
+  const openMedia = async (_m: Message, media: Media) => {
+    const file = await actions.fetchFile(media.file.id)
+    if (file?.path) open(file.path)
+  }
+  const saveMedia = async (m: Message, media: Media) => {
+    const file = await actions.fetchFile(media.file.id)
+    if (!file?.path) return
+    const dir = props.downloadsDir ?? join(homedir(), "Downloads")
+    const stamp = new Date(m.date * 1000).toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")
+    const name = media.fileName || `${media.kind === "voice" ? "voice" : media.kind}_${stamp}${extname(file.path)}`
+    try {
+      const dest = freeName(dir, name)
+      await Bun.write(dest, Bun.file(file.path))
+      ui.toast("success", `Saved to ${basename(dir)} as ${basename(dest)}`)
+    } catch (e) {
+      ui.toast("error", `Couldn't save: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
 
   const startEdit = (m: Message) => {
     const t = textOf(m)
@@ -207,11 +233,19 @@ function App(props: AppProps) {
   const messageItems = (m: Message, can: MessageActions | undefined): MenuItem[] => {
     const t = textOf(m)
     const url = t ? links(t)[0] : undefined
+    const media = mediaOf(m)
     const items: MenuItem[] = []
+    if (media) {
+      const f = tg.files[media.file.id]
+      if (f?.downloading) items.push({ label: "Cancel download", run: () => void actions.cancelDownload(media.file.id) })
+      else items.push({ label: media.kind === "photo" ? "Open in viewer" : "Open", hint: "Alt+O", run: () => void openMedia(m, media) })
+      items.push({ label: "Save to Downloads", run: () => void saveMedia(m, media) })
+    }
     if (can?.canReply ?? true) items.push({ label: "Reply", hint: "Alt+R", run: () => compose.reply(m.id) })
     if (can?.canEdit) items.push({ label: "Edit", hint: "Alt+E", run: () => startEdit(m) })
     if (t?.text) items.push({ label: "Copy text", hint: "Alt+C", run: () => copy(plainText({ ...t, entities: [] })) })
-    if (t && t.entities.some((e) => e.type.kind === "spoiler") && !compose.state.revealed[m.id]) items.push({ label: "Reveal spoilers", run: () => compose.reveal(m.id) })
+    const spoilers = (t && t.entities.some((e) => e.type.kind === "spoiler")) || media?.spoiler
+    if (spoilers && !compose.state.revealed[m.id]) items.push({ label: "Reveal spoilers", run: () => compose.reveal(m.id) })
     if (url) {
       items.push({ label: "Open link", run: () => open(url) })
       items.push({ label: "Copy link", run: () => copy(url, "Link copied") })
@@ -380,7 +414,7 @@ function App(props: AppProps) {
       const chatShown = store.view.selectedChatId !== undefined && (!narrow() || chatOpen())
       if (chatShown) {
         names.push("message.selectPrev", "message.selectNext")
-        if (compose.state.selected !== undefined) names.push("message.menu", "message.reply", "message.edit", "message.forward", "message.copy", "message.delete")
+        if (compose.state.selected !== undefined) names.push("message.menu", "message.reply", "message.edit", "message.forward", "message.copy", "message.open", "message.delete")
         else if (!compose.state.text && compose.state.editing === undefined) names.push("message.editLast")
       }
       // Esc: cancel the selection, edit or reply first; then clear a search; then go back.
@@ -419,6 +453,14 @@ function App(props: AppProps) {
         { name: "message.edit", run: withSelected((m, can) => can?.canEdit && startEdit(m)) },
         { name: "message.forward", run: withSelected((m, can) => can?.canForward && forward(m)) },
         { name: "message.copy", run: withSelected((m) => textOf(m)?.text && copy(textOf(m)!.text)) },
+        {
+          name: "message.open",
+          run: () => {
+            const m = selectedMessage()
+            const media = m && mediaOf(m)
+            if (m && media) void openMedia(m, media)
+          },
+        },
         { name: "message.delete", run: withSelected((m, can) => can && (can.canDeleteForAll || can.canDeleteForSelf) && confirmDelete(m, can)) },
         { name: "chat.open", run: () => setChatOpen(true) },
         { name: "folder.next", run: () => cycleFolder(1) },
@@ -479,6 +521,8 @@ function App(props: AppProps) {
           avatars={avatars()}
           onToggleSidebar={toggleSidebar}
           onPickWallpaper={pickWallpaper}
+          images={props.config.media.images === "inline"}
+          onOpenMedia={(m, media) => void openMedia(m, media)}
           />
           </RichTextActionsContext.Provider>
         </Show>

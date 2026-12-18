@@ -1,5 +1,51 @@
+import { fileURLToPath } from "node:url"
 import { detectUrls, parseMarkdown, toMarkdown } from "./text"
-import type { AuthState, Chat, ChatId, ChatListRef, FormattedText, Message, MessageActions, MessageId, TelegramEvent, TelegramService, TextEntity, User } from "./types"
+import type { AuthState, Chat, ChatId, ChatListRef, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, TelegramEvent, TelegramService, TextEntity, User } from "./types"
+
+/** Original media made for the demo with ffmpeg's generators (fractals, cellular automata). */
+const assetDir = fileURLToPath(new URL("../../assets/demo/", import.meta.url))
+
+/** Demo files by TDLib-style id. The video "downloads" slowly, to show progress. */
+const demoFiles: Record<number, { name: string; slow?: boolean }> = {
+  901: { name: "mandelbrot.jpg" },
+  902: { name: "mandelbrot.jpg" },
+  903: { name: "life.jpg" },
+  904: { name: "rule110.jpg" },
+  905: { name: "gradient.jpg" },
+  906: { name: "life-thumb.jpg" },
+  907: { name: "life.mp4" },
+  908: { name: "zoom-thumb.jpg" },
+  909: { name: "zoom.mp4", slow: true },
+  910: { name: "teletty-roadmap.md" },
+  911: { name: "voice.ogg" },
+}
+const fileSize = (id: number) => Bun.file(assetDir + demoFiles[id]!.name).size
+const remote = (id: number) => ({ id, size: fileSize(id) })
+const pic = (id: number, width: number, height: number) => ({ file: remote(id), width, height })
+
+function media(id: MessageId, chatId: ChatId, from: number, m: Media, minutesAgo: number, caption?: string, albumId?: string): Message {
+  const msg = message(id, chatId, from, plain(""), minutesAgo)
+  msg.content = caption ? { kind: "media", media: m, caption: plain(caption) } : { kind: "media", media: m }
+  if (albumId) msg.albumId = albumId
+  return msg
+}
+
+/** The "Photo club" group: one of each kind of media. */
+function photoClub(): Message[] {
+  const photo = (file: number, w: number, h: number): Media => ({ kind: "photo", file: remote(file), preview: pic(file, w, h), width: w, height: h })
+  return [
+    media(300, 15, 3, { ...photo(902, 800, 500), preview: pic(901, 800, 500) }, 50, "Seahorse valley, rendered with ffmpeg."),
+    media(301, 15, 2, photo(903, 640, 640), 40, "Three wallpaper ideas for the bubble view.", "a1"),
+    media(302, 15, 2, photo(904, 640, 480), 40, undefined, "a1"),
+    media(303, 15, 2, photo(905, 640, 800), 40, undefined, "a1"),
+    media(304, 15, ME, { kind: "animation", file: remote(907), preview: pic(906, 320, 200), width: 320, height: 200, duration: 3, fileName: "life.mp4", mimeType: "video/mp4" }, 30),
+    media(305, 15, 3, { kind: "video", file: remote(909), preview: pic(908, 480, 270), width: 480, height: 270, duration: 4, fileName: "zoom.mp4", mimeType: "video/mp4" }, 20, "Zooming in."),
+    media(306, 15, 2, { kind: "document", file: remote(910), fileName: "teletty-roadmap.md", mimeType: "text/markdown" }, 15),
+    media(307, 15, 3, { kind: "voice", file: remote(911), duration: 3, mimeType: "audio/ogg" }, 12),
+    { ...text(308, 15, 2, "", 10), content: { kind: "sticker", emoji: "🎉" } },
+    media(309, 15, 3, { ...photo(905, 640, 800), spoiler: true }, 8, "Guess the colors."),
+  ]
+}
 
 const ME = 1
 const now = () => Math.floor(Date.now() / 1000)
@@ -132,11 +178,13 @@ export class DemoService implements TelegramService {
       [12, dev],
       [13, [text(5, 13, 3, "Old news from the archive.", 60 * 24 * 30)]],
       [14, [{ ...text(6, 14, 2, "Next book: Snow Crash.", 60 * 24 * 3), forwardedFrom: { kind: "chat", chatId: 13 } }]],
+      [15, photoClub()],
     ])
     this.chats = [
       chat(10, "Saved Messages", "private", 300, [main]),
       chat(11, "Alice", "private", 200, [main, personal], 0),
       chat(12, "teletty dev", "supergroup", 100, [main]),
+      chat(15, "Photo club", "supergroup", 90, [main]),
       chat(13, "Old Channel", "channel", 50, [archive]),
       chat(14, "Book club", "group", 40, [archive], 0),
     ]
@@ -327,8 +375,54 @@ export class DemoService implements TelegramService {
     return ids
   }
 
-  async downloadFile() {}
+  /** Slow downloads in progress: the next step's timer, and how to end the caller's wait. */
+  private downloads = new Map<number, { timer: ReturnType<typeof setTimeout>; finish: (f: FileInfo | undefined) => void }>()
+
+  /** Files are on disk already; the video takes about half a second, in steps. */
+  async downloadFile(fileId: number, opts: { wait?: boolean } = {}): Promise<FileInfo | undefined> {
+    const f = demoFiles[fileId]
+    if (!f) return undefined
+    const path = assetDir + f.name
+    const size = fileSize(fileId)
+    const done: FileInfo = { id: fileId, path, done: true, size, downloaded: size }
+    if (!f.slow) {
+      this.emit({ type: "file", file: done })
+      return done
+    }
+    if (this.downloads.has(fileId)) return undefined
+    return new Promise((resolve) => {
+      const finish = opts.wait ? resolve : () => {}
+      const step = (n: number) => {
+        if (n === 4) {
+          this.downloads.delete(fileId)
+          this.emit({ type: "file", file: done })
+          return finish(done)
+        }
+        this.emit({ type: "file", file: { id: fileId, done: false, size, downloaded: Math.round((size * n) / 4), downloading: true } })
+        this.downloads.set(fileId, { timer: setTimeout(() => step(n + 1), 120), finish })
+      }
+      step(0)
+      if (!opts.wait) resolve(undefined)
+    })
+  }
+
+  async cancelDownload(fileId: number) {
+    const running = this.downloads.get(fileId)
+    if (!running) return
+    clearTimeout(running.timer)
+    running.finish(undefined)
+    this.downloads.delete(fileId)
+    this.emit({ type: "file", file: { id: fileId, done: false, size: fileSize(fileId) } })
+  }
+
+  async trimCache() {}
   async openChat() {}
   async closeChat() {}
-  async close() {}
+  async close() {
+    for (const { timer, finish } of this.downloads.values()) {
+      clearTimeout(timer)
+      finish(undefined)
+    }
+    this.downloads.clear()
+  }
 }

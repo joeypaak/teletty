@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "sol
 import type { ComposeStore } from "../state/compose"
 import type { PrefsStore } from "../state/prefs"
 import type { AppStore } from "../state/store"
-import type { Chat, ChatId, Message, MessageId } from "../telegram/types"
+import type { Chat, ChatId, Media, Message, MessageId } from "../telegram/types"
 import { Avatar, type AvatarDisplay } from "./avatar"
 import { Composer } from "./composer"
 import { chatSubtitle, ellipsize } from "./format"
@@ -67,6 +67,9 @@ export interface ChatViewProps {
   onMessageMenu: (m: Message, x: number, y: number) => void
   /** Any click in the chat: the message box takes the keyboard back (e.g. from the search box). */
   onActivate?: () => void
+  /** Draw photos and videos (`media.images`). */
+  images: boolean
+  onOpenMedia: (m: Message, media: Media) => void
 }
 
 /** Rows from the top at which scrolling up starts loading older messages. */
@@ -179,6 +182,9 @@ export function ChatView(props: ChatViewProps) {
     onMenu: props.onMessageMenu,
     onNeedMessage: actions.loadMessage,
     onNeedFile: actions.downloadFile,
+    images: props.images,
+    onOpenMedia: props.onOpenMedia,
+    onCancelDownload: (id: number) => void actions.cancelDownload(id),
   })
   // New messages, another chat, or the window coming back into focus: look again once laid out.
   createEffect(

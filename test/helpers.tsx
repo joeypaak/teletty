@@ -13,7 +13,7 @@ export type Setup = Awaited<ReturnType<typeof testRender>>
 
 /** Render the whole app on demo data. Timers for toasts are captured, not run. */
 export async function renderApp(
-  opts: { config?: Config; prefs?: Partial<Prefs>; warnings?: string[]; width?: number; height?: number; demo?: DemoOptions } = {},
+  opts: { config?: Config; prefs?: Partial<Prefs>; warnings?: string[]; width?: number; height?: number; demo?: DemoOptions; downloadsDir?: string } = {},
 ) {
   const config = opts.config ?? defaultConfig()
   const saved: Prefs[] = []
@@ -39,6 +39,7 @@ export async function renderApp(
         onQuit={() => quit.called++}
         onOpenUrl={(url) => opened.push(url) > 0}
         clipboard={(text) => copied.push(text) > 0}
+        downloadsDir={opts.downloadsDir ?? "/nonexistent/teletty-test-downloads"}
       />
     ),
     { width: opts.width ?? 100, height: opts.height ?? 30 },

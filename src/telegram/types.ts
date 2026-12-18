@@ -21,6 +21,48 @@ export interface FileInfo {
   id: number
   path?: string
   done: boolean
+  /** Size in bytes (0 if unknown) and how much of it is on disk. */
+  size?: number
+  downloaded?: number
+  /** A download is running. */
+  downloading?: boolean
+}
+
+/** A file inside a message, before anything is downloaded: TDLib's id and its size in bytes (0 if unknown). */
+export interface RemoteFile {
+  id: number
+  size: number
+}
+
+/** A picture shown inline: a photo size or a thumbnail, with its size in pixels. */
+export interface Picture {
+  file: RemoteFile
+  width: number
+  height: number
+}
+
+export type MediaKind = "photo" | "video" | "animation" | "videoNote" | "document" | "audio" | "voice"
+
+/** A photo, video, GIF, file, song or voice message. */
+export interface Media {
+  kind: MediaKind
+  /** The whole file: the largest photo size, the video, the document… */
+  file: RemoteFile
+  /** Shown inline: a photo size that suits the terminal, or the thumbnail (JPEG or PNG). */
+  preview?: Picture
+  /** A tiny blurred JPEG (base64), shown until `preview` is downloaded. */
+  minithumbnail?: string
+  width?: number
+  height?: number
+  /** Seconds. */
+  duration?: number
+  fileName?: string
+  mimeType?: string
+  /** Songs. */
+  title?: string
+  performer?: string
+  /** Hidden behind a spoiler until clicked. */
+  spoiler?: boolean
 }
 
 export interface User {
@@ -87,6 +129,9 @@ export interface FormattedText {
 
 export type MessageContent =
   | { kind: "text"; text: FormattedText }
+  | { kind: "media"; media: Media; caption?: FormattedText }
+  /** Stickers show as their emoji (docs/PLAN.md, scope). */
+  | { kind: "sticker"; emoji: string }
   /** Anything teletty can't render yet. `label` is a short human name ("Photo", "Sticker"). */
   | { kind: "unsupported"; label: string; caption?: FormattedText }
 
@@ -122,6 +167,8 @@ export interface Message {
   forwardedFrom?: MessageOrigin
   /** Unix time of the last edit, if edited. */
   editDate?: number
+  /** Messages sent together as an album (photos, videos, files or songs) share this id. */
+  albumId?: string
 }
 
 export type AuthState =
@@ -203,8 +250,14 @@ export interface TelegramService {
   toMarkdown(text: FormattedText): string
   /** Chats, contacts and public usernames matching `query`, best first. Unknown chats arrive as `chat` events. */
   searchChats(query: string): Promise<ChatId[]>
-  /** Start downloading a file; progress arrives as `file` events. */
-  downloadFile(fileId: number): Promise<void>
+  /**
+   * Download a file; progress arrives as `file` events. `priority` 1–32 (higher first).
+   * With `wait`, resolves once the file is on disk.
+   */
+  downloadFile(fileId: number, opts?: { priority?: number; wait?: boolean }): Promise<FileInfo | undefined>
+  cancelDownload(fileId: number): Promise<void>
+  /** Trim the media cache to `bytes` (least recently used first). */
+  trimCache(bytes: number): Promise<void>
   /** Tell the backend the chat is on screen (TDLib uses this for updates and read marking). */
   openChat(chatId: ChatId): Promise<void>
   /** Messages the user has seen on screen. Marks them read (docs/PLAN.md, Q28). */

@@ -2,7 +2,7 @@
 
 Telegram in your terminal. Mouse-first, keyboard-complete, built with [OpenTUI](https://opentui.com) and [TDLib](https://core.telegram.org/tdlib).
 
-> Early development: milestone M2 (writing). Media arrives in M3. See [docs/PLAN.md](docs/PLAN.md).
+> Early development: milestone M3 (media). Reactions, polls and topics arrive in M4. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Try it
 
@@ -33,6 +33,8 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Click a message    | Reveal its spoilers |
 | Click a link       | Open it in the browser (asks first when the text hides the address) |
 | Click code or a code block | Copy it |
+| Click a photo, video or file | Open it with your system's viewer or player (click again to cancel a download) |
+| Alt+O              | Open the selected message's photo, video or file |
 | Ctrl+K, or click the search box | Search chats, people and @usernames (↑/↓, Enter; Esc clears) |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
@@ -90,6 +92,8 @@ The message box takes Telegram-style markdown: `**bold**`, `__italic__`, `~~stri
 The bubble layout can show faint ASCII art behind the messages. Besides the built-in patterns, any `.txt` file in `~/.config/teletty/wallpapers/` becomes a wallpaper (named after the file). Small art is tiled; larger pictures are centered. To make one from your own photo, use [ASCII Magic](https://www.ascii-magic.com) and export plain text. Colors are ignored; the theme's faint wallpaper color is used.
 
 ## Profile pictures
+
+Photos, video thumbnails and GIFs are drawn in the chat: sharp in terminals with kitty graphics or sixel, as colored blocks elsewhere. Set `media.images = "cards"` to show them as cards instead. Files, songs and voice messages are cards. Clicking anything opens it with your system's app; right-click → Save to Downloads keeps a copy. teletty keeps at most `media.cache_limit_mb` of downloaded media and removes the least recently used beyond that.
 
 In terminals that can draw images (kitty, Ghostty, WezTerm, iTerm2) chats show their real profile photos. Elsewhere, and inside tmux, they show colored initials. Force either with `chat.avatars`.
 

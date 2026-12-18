@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type * as Td from "tdlib-types"
-import { mapContent, mapMessage, translateUpdate } from "../src/telegram/tdlib/map"
+import { mapContent, mapFile, mapMessage, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
 
 test("auth states", () => {
   expect(translateUpdate({ _: "updateAuthorizationState", authorization_state: { _: "authorizationStateWaitOtherDeviceConfirmation", link: "tg://login?token=x" } })).toEqual([
@@ -42,8 +42,8 @@ test("text entities keep UTF-16 offsets and map types", () => {
 })
 
 test("unsupported content gets a label and keeps the caption", () => {
-  const content = mapContent({ _: "messagePhoto", caption: { _: "formattedText", text: "sunset", entities: [] } } as unknown as Td.MessageContent)
-  expect(content).toEqual({ kind: "unsupported", label: "Photo", caption: { text: "sunset", entities: [] } })
+  const content = mapContent({ _: "messagePoll", caption: { _: "formattedText", text: "sunset", entities: [] } } as unknown as Td.MessageContent)
+  expect(content).toEqual({ kind: "unsupported", label: "Poll", caption: { text: "sunset", entities: [] } })
   expect(mapContent({ _: "messageGiftedStars" } as unknown as Td.MessageContent)).toEqual({ kind: "unsupported", label: "Gifted Stars" })
 })
 
@@ -93,4 +93,48 @@ test("replies, forwards, edits, failures and drafts", () => {
   expect(translateUpdate({ _: "updateChatDraftMessage", chat_id: 1, draft_message: draft, positions: [] } as unknown as Td.Update)).toEqual([
     { type: "chatPatch", chatId: 1, patch: { draft: { text: { text: "wip", entities: [] }, replyTo: 4 } } },
   ])
+})
+
+test("media: photo sizes, videos, files, songs, voice, stickers and albums", () => {
+  const file = (id: number, size = 100, done = false) => ({ _: "file", id, size, expected_size: size, local: { path: done ? `/f/${id}` : "", is_downloading_completed: done, is_downloading_active: false, downloaded_size: done ? size : 0 }, remote: {} })
+  const size = (type: string, id: number, w: number, h: number) => ({ _: "photoSize", type, photo: file(id), width: w, height: h, progressive_sizes: [] })
+  const sizes = [size("s", 1, 90, 60), size("m", 2, 320, 200), size("x", 3, 800, 500), size("y", 4, 1280, 800)] as unknown as Td.photoSize[]
+  expect(pickPhotoSizes(sizes).inline?.photo.id).toBe(3)
+  expect(pickPhotoSizes(sizes).full?.photo.id).toBe(4)
+  expect(pickPhotoSizes(sizes.slice(0, 2)).inline?.photo.id).toBe(2) // nothing big enough: the largest
+
+  const caption = { _: "formattedText", text: "hi", entities: [] }
+  const photo = mapContent({ _: "messagePhoto", photo: { _: "photo", minithumbnail: { data: "AAA" }, sizes }, caption, has_spoiler: true } as unknown as Td.MessageContent)
+  expect(photo).toEqual({
+    kind: "media",
+    media: { kind: "photo", file: { id: 4, size: 100 }, preview: { file: { id: 3, size: 100 }, width: 800, height: 500 }, width: 1280, height: 800, minithumbnail: "AAA", spoiler: true },
+    caption: { text: "hi", entities: [] },
+  })
+
+  const thumb = (format: string) => ({ _: "thumbnail", format: { _: format }, width: 320, height: 180, file: file(9) })
+  const video = mapContent({ _: "messageVideo", video: { _: "video", duration: 12, width: 1280, height: 720, file_name: "a.mp4", mime_type: "video/mp4", thumbnail: thumb("thumbnailFormatJpeg"), video: file(8, 5000) }, caption: { ...caption, text: "" }, has_spoiler: false } as unknown as Td.MessageContent)
+  expect(video).toEqual({ kind: "media", media: { kind: "video", file: { id: 8, size: 5000 }, width: 1280, height: 720, preview: { file: { id: 9, size: 100 }, width: 320, height: 180 }, fileName: "a.mp4", mimeType: "video/mp4", duration: 12 } })
+  // A WebP or MPEG-4 thumbnail can't be drawn, so there's no preview.
+  const webm = mapContent({ _: "messageAnimation", animation: { _: "animation", duration: 2, width: 1, height: 1, file_name: "", mime_type: "", thumbnail: thumb("thumbnailFormatMpeg4"), animation: file(8) }, caption, has_spoiler: false } as unknown as Td.MessageContent)
+  expect(webm.kind === "media" && webm.media.preview).toBeUndefined()
+
+  expect(mapContent({ _: "messageDocument", document: { _: "document", file_name: "plan.pdf", mime_type: "application/pdf", document: file(5, 2048) }, caption } as unknown as Td.MessageContent)).toMatchObject({
+    media: { kind: "document", file: { id: 5, size: 2048 }, fileName: "plan.pdf" },
+  })
+  expect(mapContent({ _: "messageAudio", audio: { _: "audio", duration: 200, title: "Song", performer: "Band", file_name: "s.mp3", mime_type: "audio/mpeg", external_album_covers: [], audio: file(6) }, caption } as unknown as Td.MessageContent)).toMatchObject({
+    media: { kind: "audio", title: "Song", performer: "Band", duration: 200 },
+  })
+  expect(mapContent({ _: "messageVoiceNote", voice_note: { _: "voiceNote", duration: 3, waveform: "", mime_type: "audio/ogg", voice: file(7) }, caption, is_listened: false } as unknown as Td.MessageContent)).toMatchObject({
+    media: { kind: "voice", duration: 3 },
+  })
+  expect(mapContent({ _: "messageSticker", sticker: { _: "sticker", emoji: "🎉", sticker: file(1) }, is_premium: false } as unknown as Td.MessageContent)).toEqual({ kind: "sticker", emoji: "🎉" })
+
+  const base = { _: "message", id: 9, chat_id: 1, sender_id: { _: "messageSenderUser", user_id: 2 }, date: 100, is_outgoing: false, content: { _: "messageText", text: caption } }
+  expect(mapMessage({ ...base, media_album_id: "777" } as unknown as Td.message).albumId).toBe("777")
+  expect(mapMessage({ ...base, media_album_id: "0" } as unknown as Td.message).albumId).toBeUndefined()
+})
+
+test("file progress", () => {
+  const f = { _: "file", id: 3, size: 0, expected_size: 1000, local: { path: "", is_downloading_completed: false, is_downloading_active: true, downloaded_size: 250 }, remote: {} } as unknown as Td.file
+  expect(mapFile(f)).toEqual({ id: 3, done: false, size: 1000, downloaded: 250, downloading: true })
 })

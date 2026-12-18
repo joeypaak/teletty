@@ -1,7 +1,7 @@
 import { batch } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
 import type { Logger } from "../log"
-import type { ChatId, ChatListRef, FormattedText, MessageActions, MessageId, TelegramEvent, TelegramService } from "../telegram/types"
+import type { ChatId, ChatListRef, FileInfo, FormattedText, MessageActions, MessageId, TelegramEvent, TelegramService } from "../telegram/types"
 import { findMessage, initialTelegramState, listKey, messageKey, reduce } from "./reducer"
 import { chatsInList } from "./selectors"
 
@@ -19,7 +19,12 @@ const describe = (e: unknown) => (e instanceof Error ? e.message : String(e))
  * The app's single store. Telegram state changes only through `reduce(event)`;
  * actions call the TelegramService and feed results back in as events.
  */
-export function createAppStore(telegram: TelegramService, log: Logger) {
+export interface StoreOptions {
+  /** Media cache limit; trimmed once after login. 0 = no limit (docs/PLAN.md, Q16). */
+  cacheLimitMb?: number
+}
+
+export function createAppStore(telegram: TelegramService, log: Logger, opts: StoreOptions = {}) {
   const [tg, setTg] = createStore(initialTelegramState())
   const [view, setView] = createStore<ViewState>({ list: { kind: "main" } })
   const requested = new Set<number>()
@@ -33,7 +38,10 @@ export function createAppStore(telegram: TelegramService, log: Logger) {
   const dispatch = (event: TelegramEvent) => {
     if (event.type === "error") log.warn("telegram error:", event.message)
     setTg(produce((s) => reduce(s, event)))
-    if (event.type === "auth" && event.state.kind === "ready") void actions.loadInitialChats()
+    if (event.type === "auth" && event.state.kind === "ready") {
+      void actions.loadInitialChats()
+      if (opts.cacheLimitMb) void attempt("trim the media cache", () => telegram.trimCache(opts.cacheLimitMb! * 1024 * 1024))
+    }
   }
 
   const attempt = async (what: string, fn: () => Promise<unknown>) => {
@@ -207,12 +215,36 @@ export function createAppStore(telegram: TelegramService, log: Logger) {
       }
     },
 
-    /** Download a file once (avatars, later media). Progress arrives as `file` events. */
-    downloadFile(fileId: number) {
+    /**
+     * Download a file in the background, once (avatars, photos and GIFs on screen).
+     * Progress arrives as `file` events. Higher `priority` (1–32) goes first.
+     */
+    downloadFile(fileId: number, priority = 1) {
       if (requested.has(fileId) || tg.files[fileId]?.done) return
       requested.add(fileId)
-      void attempt("download a file", () => telegram.downloadFile(fileId))
+      void attempt("download a file", () => telegram.downloadFile(fileId, { priority }))
     },
+
+    /** The file on disk, downloading it first (top priority) if needed. Undefined if that failed or was cancelled. */
+    async fetchFile(fileId: number): Promise<FileInfo | undefined> {
+      const known = tg.files[fileId]
+      if (known?.done && known.path) return known
+      requested.add(fileId)
+      try {
+        const file = await telegram.downloadFile(fileId, { priority: 32, wait: true })
+        return file?.done && file.path ? file : undefined
+      } catch (e) {
+        requested.delete(fileId)
+        if (!/cancel/i.test(describe(e))) dispatch({ type: "error", message: `Couldn't download the file: ${describe(e)}` })
+        return undefined
+      }
+    },
+
+    async cancelDownload(fileId: number) {
+      requested.delete(fileId)
+      await attempt("cancel the download", () => telegram.cancelDownload(fileId))
+    },
+
 
     /** Remove and return errors waiting to be shown. */
     takeErrors(): string[] {

@@ -8,7 +8,7 @@ import { getTdjson } from "prebuilt-tdlib"
 import type { Logger } from "../../log"
 import type { ChatId, ChatListRef, FormattedText, Message, MessageId, TelegramEvent, TelegramService } from "../types"
 import { toMarkdown } from "../text"
-import { mapActions, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
+import { mapActions, mapFile, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
 
 export interface TdlibOptions {
   apiId: number
@@ -286,9 +286,24 @@ export class TdlibService implements TelegramService {
     return out
   }
 
-  async downloadFile(fileId: number) {
-    // priority 1 = background; synchronous: false so progress arrives as updateFile.
-    await this.td.invoke({ _: "downloadFile", file_id: fileId, priority: 1, offset: 0, limit: 0, synchronous: false })
+  /**
+   * Without `wait`, TDLib answers at once and progress arrives as updateFile. A file that is
+   * already on disk gets no updateFile, so the answer is emitted too.
+   */
+  async downloadFile(fileId: number, opts: { priority?: number; wait?: boolean } = {}) {
+    const file = await this.td.invoke({ _: "downloadFile", file_id: fileId, priority: opts.priority ?? 1, offset: 0, limit: 0, synchronous: opts.wait ?? false })
+    const info = mapFile(file)
+    this.emit({ type: "file", file: info })
+    return info
+  }
+
+  async cancelDownload(fileId: number) {
+    await this.td.invoke({ _: "cancelDownloadFile", file_id: fileId, only_if_pending: false })
+  }
+
+  /** TDLib's own garbage collector: by size only (no age limit), never thumbnails or profile photos. */
+  async trimCache(bytes: number) {
+    await this.td.invoke({ _: "optimizeStorage", size: bytes, ttl: 365 * 24 * 3600, count: -1, immunity_delay: -1, return_deleted_file_statistics: true, chat_limit: 0 })
   }
 
   async openChat(chatId: ChatId) {

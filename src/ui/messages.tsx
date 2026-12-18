@@ -1,12 +1,13 @@
 import type { BorderCharacters, Renderable } from "@opentui/core"
 import { For, Match, onCleanup, Show, Switch } from "solid-js"
 import { findMessage, type TelegramState } from "../state/reducer"
-import { continues, displayName, messagePreview, originName } from "../state/selectors"
+import { albumAt, contentText, continues, displayName, messagePreview, originName } from "../state/selectors"
 import { splitBlocks } from "../telegram/text"
-import type { Chat, FormattedText, Message, MessageId } from "../telegram/types"
+import type { Chat, FormattedText, Media, Message, MessageId } from "../telegram/types"
 import { Avatar, AVATAR, type AvatarDisplay } from "./avatar"
 import { barBorder } from "./borders"
 import { clock, ellipsize } from "./format"
+import { AlbumView, type MediaContext, MediaView } from "./media"
 import { hasSpoilers, RichText } from "./rich-text"
 import { peerColor, useTheme } from "./theme"
 
@@ -27,24 +28,67 @@ export interface MessagesProps {
   /** Right-click on a message, at screen cell (x, y). */
   onMenu: (m: Message, x: number, y: number) => void
   onNeedMessage: (chatId: number, id: MessageId) => void
-  onNeedFile: (fileId: number) => void
+  onNeedFile: (fileId: number, priority?: number) => void
+  /** Draw photos and videos in the terminal (`media.images = "inline"`). */
+  images: boolean
+  onOpenMedia: (m: Message, media: Media) => void
+  onCancelDownload: (fileId: number) => void
 }
+
+const mediaContext = (props: MessagesProps): MediaContext => ({
+  get tg() {
+    return props.tg
+  },
+  get images() {
+    return props.images
+  },
+  revealed: (id) => props.revealed(id),
+  onReveal: (id) => props.onReveal(id),
+  onOpen: (m, media) => props.onOpenMedia(m, media),
+  onCancel: (id) => props.onCancelDownload(id),
+  onMenu: (m, x, y) => props.onMenu(m, x, y),
+  onNeedFile: (id, priority) => props.onNeedFile(id, priority),
+})
 
 const isGroup = (c: Chat) => c.kind === "group" || c.kind === "supergroup"
 
-/** Text of a message: formatted text, or a "[Photo]" style label with its caption. */
-function MessageBody(props: { message: Message; reveal: boolean }) {
+/**
+ * What a message shows: its media (or the whole album), a sticker's emoji, a "[Poll]" style
+ * label for what teletty can't draw yet, then the text or caption.
+ */
+function MessageBody(props: { message: Message; reveal: boolean; album?: Message[]; width: number; media: MediaContext }) {
   const theme = useTheme()
+  const c = () => props.message.content
   const label = () => {
-    const c = props.message.content
-    return c.kind === "unsupported" ? c.label : undefined
+    const content = c()
+    return content.kind === "unsupported" ? content.label : undefined
   }
+  const media = (): Media | undefined => {
+    const content = c()
+    return content.kind === "media" ? content.media : undefined
+  }
+  // An album's caption is whichever of its messages has one.
   const text = (): FormattedText | undefined => {
-    const c = props.message.content
-    return c.kind === "text" ? c.text : c.caption
+    for (const m of props.album ?? [props.message]) {
+      const t = contentText(m.content)
+      if (t?.text) return t
+    }
+    return undefined
   }
   return (
-    <box flexDirection="column" flexShrink={1} minWidth={0}>
+    <box flexDirection="column" flexShrink={1} minWidth={0} gap={0}>
+      <Switch>
+        <Match when={props.album}>{(album: () => Message[]) => <AlbumView ctx={props.media} messages={album()} width={props.width} />}</Match>
+        <Match when={media()}>{(m: () => Media) => <MediaView ctx={props.media} message={props.message} media={m()} width={props.width} />}</Match>
+      </Switch>
+      <Show when={c().kind === "sticker" ? (c() as { emoji: string }).emoji : undefined}>
+        {(emoji: () => string) => (
+          <text>
+            <span>{emoji() + "  "}</span>
+            <span style={{ fg: theme().faint }}>Sticker</span>
+          </text>
+        )}
+      </Show>
       <Show when={label()}>{(l: () => string) => <text fg={theme().muted}>{`[${l()}]`}</text>}</Show>
       <Show when={text()}>{(t: () => FormattedText) => <RichText text={t()} reveal={props.reveal} />}</Show>
     </box>
@@ -93,12 +137,16 @@ function status(m: Message): { text: string; failed: boolean } {
   return { text: (m.editDate ? "edited " : "") + clock(m.date), failed: false }
 }
 
-/** Per-message wiring: registration for the chat view, right-click, click to reveal spoilers (Q37). */
-function wire(m: Message, props: MessagesProps) {
-  onCleanup(() => props.register?.(m.id, undefined))
-  const text = m.content.kind === "text" ? m.content.text : m.content.caption
+/**
+ * Per-message wiring: registration for the chat view, right-click, click to reveal spoilers (Q37).
+ * An album registers all its messages on the one box, so they're marked read together.
+ */
+function wire(m: Message, props: MessagesProps, album: () => Message[] | undefined) {
+  const ids = () => (album() ?? [m]).map((x) => x.id)
+  onCleanup(() => ids().forEach((id) => props.register?.(id, undefined)))
+  const text = contentText(m.content)
   return {
-    ref: (node: Renderable) => props.register?.(m.id, node),
+    ref: (node: Renderable) => ids().forEach((id) => props.register?.(id, node)),
     onMouseDown: (e: { button: number; x: number; y: number; stopPropagation: () => void }) => {
       if (e.button === 2) {
         e.stopPropagation()
@@ -125,15 +173,18 @@ function SenderAvatar(props: { m: Message; tg: TelegramState; show: boolean; dis
  */
 export function MessageList(props: MessagesProps) {
   const theme = useTheme()
+  const media = mediaContext(props)
   const withAvatars = () => isGroup(props.chat) && props.avatars !== "off"
   return (
     <For each={props.messages}>
       {(m, i) => {
-        const w = wire(m, props)
+        const album = () => albumAt(props.messages, i())
+        const w = wire(m, props, album)
         const first = () => !continues(props.messages[i() - 1], m)
         const st = () => status(m)
         const textWidth = () => props.width - 3 - (withAvatars() ? AVATAR.width + 1 : 0)
         return (
+          <Show when={album()?.length !== 0}>
           <box ref={w.ref} onMouseDown={w.onMouseDown} flexDirection="row" gap={1} flexShrink={0} marginTop={first() ? 1 : 0}>
             <Show when={withAvatars()}>
               <SenderAvatar m={m} tg={props.tg} show={first() && !m.outgoing} display={props.avatars} onNeedFile={props.onNeedFile} />
@@ -157,12 +208,13 @@ export function MessageList(props: MessagesProps) {
                 </box>
               </Show>
               <MessageContext m={m} tg={props.tg} width={textWidth()} onNeedMessage={props.onNeedMessage} />
-              <MessageBody message={m} reveal={props.revealed(m.id)} />
+              <MessageBody message={m} reveal={props.revealed(m.id)} album={album()} width={textWidth()} media={media} />
               <Show when={!first() && (m.editDate || m.pending || m.failed)}>
                 <text fg={st().failed ? theme().error : theme().faint}>{st().text}</text>
               </Show>
             </box>
           </box>
+          </Show>
         )
       }}
     </For>
@@ -201,16 +253,19 @@ function inlineText(m: Message, room: number, time: string): boolean {
  */
 export function MessageBubbles(props: MessagesProps) {
   const theme = useTheme()
+  const media = mediaContext(props)
   const withAvatars = () => isGroup(props.chat) && props.avatars !== "off"
   const maxText = () => Math.max(16, Math.floor(props.width * 0.7) - 4)
 
   return (
     <For each={props.messages}>
       {(m, i) => {
-        const w = wire(m, props)
+        const album = () => albumAt(props.messages, i())
+        const w = wire(m, props, album)
         const first = () => !continues(props.messages[i() - 1], m)
         const last = () => {
-          const next = props.messages[i() + 1]
+          // The message after the album, if this starts one.
+          const next = props.messages[i() + Math.max(1, album()?.length ?? 1)]
           return !next || !continues(m, next)
         }
         const showName = () => isGroup(props.chat) && !m.outgoing && first()
@@ -223,6 +278,7 @@ export function MessageBubbles(props: MessagesProps) {
           </text>
         )
         return (
+          <Show when={album()?.length !== 0}>
           <box
             ref={w.ref}
             onMouseDown={w.onMouseDown}
@@ -249,12 +305,12 @@ export function MessageBubbles(props: MessagesProps) {
                 <Switch>
                   <Match when={inline()}>
                     <box flexDirection="row" gap={2}>
-                      <MessageBody message={m} reveal={props.revealed(m.id)} />
+                      <MessageBody message={m} reveal={props.revealed(m.id)} album={album()} width={maxText()} media={media} />
                       <Time />
                     </box>
                   </Match>
                   <Match when={!inline()}>
-                    <MessageBody message={m} reveal={props.revealed(m.id)} />
+                    <MessageBody message={m} reveal={props.revealed(m.id)} album={album()} width={maxText()} media={media} />
                     <box flexDirection="row" justifyContent="flex-end">
                       <Time />
                     </box>
@@ -264,6 +320,7 @@ export function MessageBubbles(props: MessagesProps) {
               <box height={1} border={["bottom", "left", "right"]} customBorderChars={bubbleBottom} borderColor={bg()} />
             </box>
           </box>
+          </Show>
         )
       }}
     </For>

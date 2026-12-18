@@ -11,6 +11,9 @@ import type {
   ChatPosition,
   CodeDelivery,
   FileInfo,
+  Media,
+  Picture,
+  RemoteFile,
   FormattedText,
   Message,
   MessageActions,
@@ -135,8 +138,96 @@ const labels: Partial<Record<Td.MessageContent["_"], string>> = {
   messageChatChangePhoto: "Changed the photo",
 }
 
+const remote = (f: Td.file): RemoteFile => ({ id: f.id, size: f.size || f.expected_size })
+
+/** Thumbnails teletty can draw: JPEG and PNG (WebP, GIF and video thumbnails are skipped). */
+function thumbPicture(t: Td.thumbnail | undefined): Picture | undefined {
+  if (!t || (t.format._ !== "thumbnailFormatJpeg" && t.format._ !== "thumbnailFormatPng")) return undefined
+  return { file: remote(t.file), width: t.width, height: t.height }
+}
+
+/** Largest side, in pixels, of the photo size shown inline. Enough for a terminal-wide image. */
+export const INLINE_PHOTO_PX = 800
+
+/** Inline: the smallest size at least INLINE_PHOTO_PX wide or tall, else the largest. Full: the largest. */
+export function pickPhotoSizes(sizes: Td.photoSize[]): { inline?: Td.photoSize; full?: Td.photoSize } {
+  const sorted = [...sizes].sort((a, b) => a.width * a.height - b.width * b.height)
+  const full = sorted.at(-1)
+  return { inline: sorted.find((s) => Math.max(s.width, s.height) >= INLINE_PHOTO_PX) ?? full, full }
+}
+
+function visual(kind: Media["kind"], file: Td.file, v: { width: number; height: number; minithumbnail?: Td.minithumbnail; thumbnail?: Td.thumbnail }): Media {
+  const media: Media = { kind, file: remote(file), width: v.width, height: v.height }
+  const preview = thumbPicture(v.thumbnail)
+  if (preview) media.preview = preview
+  if (v.minithumbnail) media.minithumbnail = v.minithumbnail.data
+  return media
+}
+
+const named = (media: Media, fileName: string, mimeType: string): Media => {
+  if (fileName) media.fileName = fileName
+  if (mimeType) media.mimeType = mimeType
+  return media
+}
+
+/** Photos, videos, GIFs, files, songs and voice messages; undefined for anything else. */
+export function mapMedia(c: Td.MessageContent): Media | undefined {
+  switch (c._) {
+    case "messagePhoto": {
+      const { inline, full } = pickPhotoSizes(c.photo.sizes)
+      if (!full) return undefined
+      const media: Media = { kind: "photo", file: remote(full.photo), width: full.width, height: full.height }
+      if (inline) media.preview = { file: remote(inline.photo), width: inline.width, height: inline.height }
+      if (c.photo.minithumbnail) media.minithumbnail = c.photo.minithumbnail.data
+      if (c.has_spoiler) media.spoiler = true
+      return media
+    }
+    case "messageVideo": {
+      const media = named(visual("video", c.video.video, c.video), c.video.file_name, c.video.mime_type)
+      media.duration = c.video.duration
+      if (c.has_spoiler) media.spoiler = true
+      return media
+    }
+    case "messageAnimation": {
+      const media = named(visual("animation", c.animation.animation, c.animation), c.animation.file_name, c.animation.mime_type)
+      media.duration = c.animation.duration
+      if (c.has_spoiler) media.spoiler = true
+      return media
+    }
+    case "messageVideoNote": {
+      const n = c.video_note
+      const media = visual("videoNote", n.video, { width: n.length, height: n.length, minithumbnail: n.minithumbnail, thumbnail: n.thumbnail })
+      media.duration = n.duration
+      return media
+    }
+    case "messageDocument": {
+      const media = named({ kind: "document", file: remote(c.document.document) }, c.document.file_name, c.document.mime_type)
+      const preview = thumbPicture(c.document.thumbnail)
+      if (preview) media.preview = preview
+      return media
+    }
+    case "messageAudio": {
+      const a = c.audio
+      const media = named({ kind: "audio", file: remote(a.audio), duration: a.duration }, a.file_name, a.mime_type)
+      if (a.title) media.title = a.title
+      if (a.performer) media.performer = a.performer
+      return media
+    }
+    case "messageVoiceNote":
+      return named({ kind: "voice", file: remote(c.voice_note.voice), duration: c.voice_note.duration }, "", c.voice_note.mime_type)
+    default:
+      return undefined
+  }
+}
+
 export function mapContent(c: Td.MessageContent): MessageContent {
   if (c._ === "messageText") return { kind: "text", text: mapFormattedText(c.text) }
+  if (c._ === "messageSticker") return { kind: "sticker", emoji: c.sticker.emoji }
+  const media = mapMedia(c)
+  if (media) {
+    const caption = "caption" in c && c.caption ? mapFormattedText(c.caption as Td.formattedText) : undefined
+    return caption?.text ? { kind: "media", media, caption } : { kind: "media", media }
+  }
   const label = labels[c._] ?? c._.replace(/^message/, "").replace(/([a-z])([A-Z])/g, "$1 $2")
   const caption = "caption" in c && c.caption ? mapFormattedText(c.caption as Td.formattedText) : undefined
   return caption?.text ? { kind: "unsupported", label, caption } : { kind: "unsupported", label }
@@ -187,12 +278,18 @@ export function mapMessage(m: Td.message): Message {
   if (m.reply_to?._ === "messageReplyToMessage") message.replyTo = { chatId: m.reply_to.chat_id || m.chat_id, messageId: m.reply_to.message_id }
   if (m.forward_info) message.forwardedFrom = mapOrigin(m.forward_info.origin)
   if (m.edit_date) message.editDate = m.edit_date
+  if (m.media_album_id && m.media_album_id !== "0") message.albumId = m.media_album_id
   return message
 }
 
 export function mapFile(f: Td.file): FileInfo {
   const done = f.local.is_downloading_completed && f.local.path !== ""
-  return done ? { id: f.id, path: f.local.path, done } : { id: f.id, done }
+  const info: FileInfo = done ? { id: f.id, path: f.local.path, done } : { id: f.id, done }
+  const size = f.size || f.expected_size
+  if (size) info.size = size
+  if (f.local.downloaded_size) info.downloaded = f.local.downloaded_size
+  if (f.local.is_downloading_active) info.downloading = true
+  return info
 }
 
 export function mapPhoto(p: Td.chatPhotoInfo | Td.profilePhoto | undefined): Photo | undefined {

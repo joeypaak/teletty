@@ -67,7 +67,7 @@ async function createTelegram(): Promise<TelegramService> {
 }
 
 const telegram = await createTelegram()
-const store = createAppStore(telegram, log)
+const store = createAppStore(telegram, log, { cacheLimitMb: config.media.cacheLimitMb })
 const ui = createUiStore()
 
 const renderer = await createCliRenderer({
