@@ -19,6 +19,10 @@ With API keys from <https://my.telegram.org/apps> in `.env` (see `.env.example`)
 | ------------------ | ------------------ |
 | Alt+↑ / Alt+↓      | Previous/next chat |
 | Click              | Open a chat        |
+| Alt+S, or click ◧  | Show/hide the chat list |
+| Drag the divider, Alt+Shift+← / → | Resize the chat list |
+| Alt+L, or click "Bubbles"/"List" | Switch message layout |
+| Alt+W, or click "Wallpaper" | Choose a wallpaper (bubbles) |
 | Enter              | Send               |
 | F1                 | All shortcuts      |
 | Esc                | Close dialog       |
@@ -30,7 +34,13 @@ Override any of them in `~/.config/teletty/config.toml`:
 theme = "auto"              # auto | dark | light | <custom>
 
 [layout]
-chat_list_width = 32
+chat_list_width = 34
+sidebar = true
+
+[chat]
+layout = "list"             # list | bubbles
+wallpaper = "doodles"       # none | doodles | dots | waves | grid | <your file name>
+avatars = "auto"            # auto | photos | initials | off
 
 [chat_list]
 archive = "collapsed"       # collapsed | expanded | hidden
@@ -48,11 +58,23 @@ base = "dark"
 accent = "#ff79c6"
 ```
 
+Choices you make inside the app (chat list width and visibility, layout, wallpaper) are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
+
+## Wallpapers
+
+The bubble layout can show faint ASCII art behind the messages. Besides the built-in patterns, any `.txt` file in `~/.config/teletty/wallpapers/` becomes a wallpaper (named after the file). Small art is tiled; larger pictures are centered. To make one from your own photo, use [ASCII Magic](https://www.ascii-magic.com) and export plain text. Colors are ignored; the theme's faint wallpaper color is used.
+
+## Profile pictures
+
+In terminals that can draw images (kitty, Ghostty, WezTerm, iTerm2) chats show their real profile photos. Elsewhere, and inside tmux, they show colored initials. Force either with `chat.avatars`.
+
 ## Files
 
 | What            | Where                                  |
 | --------------- | -------------------------------------- |
 | Config          | `~/.config/teletty/config.toml`        |
+| Wallpapers      | `~/.config/teletty/wallpapers/*.txt`   |
+| In-app choices  | `~/.local/state/teletty/preferences.json` |
 | Account data    | `~/.local/share/teletty/accounts/`     |
 | Logs            | `~/.local/state/teletty/`              |
 | Database key    | OS keychain, service `teletty`         |

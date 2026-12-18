@@ -151,6 +151,11 @@ export class TdlibService implements TelegramService {
     })
   }
 
+  async downloadFile(fileId: number) {
+    // priority 1 = background; synchronous: false so progress arrives as updateFile.
+    await this.td.invoke({ _: "downloadFile", file_id: fileId, priority: 1, offset: 0, limit: 0, synchronous: false })
+  }
+
   async openChat(chatId: ChatId) {
     await this.td.invoke({ _: "openChat", chat_id: chatId })
   }

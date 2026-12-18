@@ -10,11 +10,25 @@ export type ChatId = number
 export type MessageId = number
 export type UserId = number
 
+/** A small profile photo. `minithumbnail` is a tiny base64 JPEG shown while the real file downloads. */
+export interface Photo {
+  fileId: number
+  minithumbnail?: string
+}
+
+/** A file TDLib knows about. `path` is set once it's on disk. */
+export interface FileInfo {
+  id: number
+  path?: string
+  done: boolean
+}
+
 export interface User {
   id: UserId
   firstName: string
   lastName: string
   username?: string
+  photo?: Photo
 }
 
 export type ChatKind = "private" | "group" | "supergroup" | "channel" | "secret"
@@ -39,6 +53,7 @@ export interface Chat {
   lastMessage?: Message
   positions: ChatPosition[]
   isForum: boolean
+  photo?: Photo
 }
 
 export interface Folder {
@@ -113,6 +128,7 @@ export type TelegramEvent =
   | { type: "messagesDeleted"; chatId: ChatId; messageIds: MessageId[] }
   /** A page of history, oldest first. Produced by the store from `getHistory` results. */
   | { type: "history"; chatId: ChatId; messages: Message[] }
+  | { type: "file"; file: FileInfo }
   | { type: "error"; message: string }
 
 /** A Telegram backend. Commands return promises; resulting state changes arrive as events. */
@@ -130,6 +146,8 @@ export interface TelegramService {
   /** Messages older than `fromMessageId` (0 = newest), oldest first. */
   getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number): Promise<Message[]>
   sendText(chatId: ChatId, text: string): Promise<void>
+  /** Start downloading a file; progress arrives as `file` events. */
+  downloadFile(fileId: number): Promise<void>
   /** Tell the backend the chat is on screen (TDLib uses this for updates and read marking). */
   openChat(chatId: ChatId): Promise<void>
   closeChat(chatId: ChatId): Promise<void>

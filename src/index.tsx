@@ -9,12 +9,14 @@ import { readCredentials } from "./config/credentials"
 import { getDatabaseKey } from "./config/keychain"
 import { resolvePaths } from "./config/paths"
 import { createFileLogger } from "./log"
+import { createPrefsStore, loadPrefs, prefsFromConfig, savePrefsTo } from "./state/prefs"
 import { createAppStore } from "./state/store"
 import { createUiStore } from "./state/ui"
 import { DemoService } from "./telegram/demo"
 import { TdlibService } from "./telegram/tdlib/service"
 import type { TelegramService } from "./telegram/types"
 import { resolveBindings } from "./ui/keys"
+import { builtinWallpapers, loadUserWallpapers } from "./ui/wallpapers"
 
 const args = new Set(process.argv.slice(2))
 if (args.has("--version")) {
@@ -32,6 +34,10 @@ log.info(`teletty ${pkg.version} starting`)
 const { config, warnings } = await loadConfig(paths.configFile)
 const bindings = resolveBindings(config.keys)
 warnings.push(...bindings.warnings)
+const userWallpapers = loadUserWallpapers(paths.wallpaperDir)
+warnings.push(...userWallpapers.warnings)
+const wallpapers = [...builtinWallpapers, ...userWallpapers.wallpapers.filter((w) => !builtinWallpapers.some((b) => b.name === w.name))]
+const prefs = createPrefsStore(loadPrefs(paths.preferencesFile, prefsFromConfig(config)), savePrefsTo(paths.preferencesFile))
 
 async function createTelegram(): Promise<TelegramService> {
   const creds = readCredentials()
@@ -75,4 +81,15 @@ const renderer = await createCliRenderer({
 })
 await renderer.waitForThemeMode(200)
 
-await render(() => <Root store={store} ui={ui} config={config} keys={bindings.keys} warnings={warnings} />, renderer)
+await render(() => (
+    <Root
+      store={store}
+      ui={ui}
+      config={config}
+      prefs={prefs}
+      wallpapers={wallpapers}
+      wallpaperDir={paths.wallpaperDir}
+      keys={bindings.keys}
+      warnings={warnings}
+    />
+  ), renderer)

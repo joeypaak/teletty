@@ -9,9 +9,11 @@ import type {
   ChatKind,
   ChatListRef,
   ChatPosition,
+  FileInfo,
   FormattedText,
   Message,
   MessageContent,
+  Photo,
   TelegramEvent,
   TextEntity,
   User,
@@ -150,6 +152,21 @@ export function mapMessage(m: Td.message): Message {
   return message
 }
 
+export function mapFile(f: Td.file): FileInfo {
+  const done = f.local.is_downloading_completed && f.local.path !== ""
+  return done ? { id: f.id, path: f.local.path, done } : { id: f.id, done }
+}
+
+export function mapPhoto(p: Td.chatPhotoInfo | Td.profilePhoto | undefined): Photo | undefined {
+  if (!p) return undefined
+  return p.minithumbnail ? { fileId: p.small.id, minithumbnail: p.minithumbnail.data } : { fileId: p.small.id }
+}
+
+/** A file event for a photo that is already on disk, so avatars show without downloading. */
+function photoFile(p: Td.chatPhotoInfo | Td.profilePhoto | undefined): TelegramEvent[] {
+  return p?.small.local.is_downloading_completed ? [{ type: "file", file: mapFile(p.small) }] : []
+}
+
 export function mapChat(c: Td.chat): Chat {
   return {
     id: c.id,
@@ -160,11 +177,12 @@ export function mapChat(c: Td.chat): Chat {
     lastMessage: c.last_message ? mapMessage(c.last_message) : undefined,
     positions: c.positions.map(mapPosition),
     isForum: false, // needs supergroup info; arrives with topics in M4
+    photo: mapPhoto(c.photo),
   }
 }
 
 export function mapUser(u: Td.user): User {
-  return { id: u.id, firstName: u.first_name, lastName: u.last_name, username: u.usernames?.active_usernames[0] }
+  return { id: u.id, firstName: u.first_name, lastName: u.last_name, username: u.usernames?.active_usernames[0], photo: mapPhoto(u.profile_photo) }
 }
 
 export function mapAuth(s: Td.AuthorizationState): AuthState {
@@ -212,9 +230,13 @@ export function translateUpdate(u: Td.Update): TelegramEvent[] {
     case "updateConnectionState":
       return [{ type: "connection", state: connection[u.state._] }]
     case "updateUser":
-      return [{ type: "user", user: mapUser(u.user) }]
+      return [{ type: "user", user: mapUser(u.user) }, ...photoFile(u.user.profile_photo)]
     case "updateNewChat":
-      return [{ type: "chat", chat: mapChat(u.chat) }]
+      return [{ type: "chat", chat: mapChat(u.chat) }, ...photoFile(u.chat.photo)]
+    case "updateChatPhoto":
+      return [{ type: "chatPatch", chatId: u.chat_id, patch: { photo: mapPhoto(u.photo) } }, ...photoFile(u.photo)]
+    case "updateFile":
+      return [{ type: "file", file: mapFile(u.file) }]
     case "updateChatTitle":
       return [{ type: "chatPatch", chatId: u.chat_id, patch: { title: u.title } }]
     case "updateChatReadInbox":

@@ -35,7 +35,7 @@ accent = "#ff0000"
 
 test("bad values become warnings and keep defaults", () => {
   const { config, warnings } = parseConfig({ layout: { chat_list_width: 5, foo: 1 }, chat_list: { archive: "gone" }, bogus: true })
-  expect(config.layout.chatListWidth).toBe(32)
+  expect(config.layout.chatListWidth).toBe(34)
   expect(config.chatList.archive).toBe("collapsed")
   expect(warnings).toHaveLength(4)
 })

@@ -97,6 +97,7 @@ export class DemoService implements TelegramService {
     this.emit({ type: "newMessage", message })
   }
 
+  async downloadFile() {}
   async openChat() {}
   async closeChat() {}
   async close() {}

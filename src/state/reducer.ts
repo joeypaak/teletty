@@ -1,4 +1,4 @@
-import type { AuthState, Chat, ChatId, ChatListRef, ConnectionState, Folder, Message, MessageId, TelegramEvent, User, UserId } from "../telegram/types"
+import type { AuthState, Chat, ChatId, ChatListRef, ConnectionState, FileInfo, Folder, Message, MessageId, TelegramEvent, User, UserId } from "../telegram/types"
 
 /** Telegram-derived state. Mutated only by `reduce`. */
 export interface TelegramState {
@@ -10,6 +10,7 @@ export interface TelegramState {
   folders: Folder[]
   /** Loaded history per chat, oldest first, no duplicates. */
   messages: Record<ChatId, Message[]>
+  files: Record<number, FileInfo>
   /** Errors not yet shown to the user. The UI drains these into toasts. */
   errors: string[]
 }
@@ -21,6 +22,7 @@ export const initialTelegramState = (): TelegramState => ({
   chats: {},
   folders: [],
   messages: {},
+  files: {},
   errors: [],
 })
 
@@ -109,6 +111,9 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
       return
     case "history":
       mergeMessages((state.messages[event.chatId] ??= []), event.messages)
+      return
+    case "file":
+      state.files[event.file.id] = event.file
       return
     case "error":
       state.errors.push(event.message)

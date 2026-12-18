@@ -6,7 +6,7 @@
 export interface CommandSpec {
   title: string
   /** Section in the help overlay. */
-  group: "General" | "Chats" | "Messages"
+  group: "General" | "View" | "Chats" | "Messages"
   keys: string[]
 }
 
@@ -14,6 +14,11 @@ export const commandSpecs = {
   "app.quit": { title: "Quit", group: "General", keys: ["ctrl+q", "ctrl+c"] },
   "app.help": { title: "Keyboard shortcuts", group: "General", keys: ["f1"] },
   "overlay.close": { title: "Close dialog", group: "General", keys: ["escape"] },
+  "sidebar.toggle": { title: "Show/hide chat list", group: "View", keys: ["alt+s"] },
+  "sidebar.wider": { title: "Wider chat list", group: "View", keys: ["alt+shift+right"] },
+  "sidebar.narrower": { title: "Narrower chat list", group: "View", keys: ["alt+shift+left"] },
+  "view.layout": { title: "Switch list / bubbles", group: "View", keys: ["alt+l"] },
+  "view.wallpaper": { title: "Choose wallpaper", group: "View", keys: ["alt+w"] },
   "chat.next": { title: "Next chat", group: "Chats", keys: ["alt+down", "ctrl+tab"] },
   "chat.prev": { title: "Previous chat", group: "Chats", keys: ["alt+up", "ctrl+shift+tab"] },
 } satisfies Record<string, CommandSpec>

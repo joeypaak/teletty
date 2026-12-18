@@ -34,6 +34,15 @@ export interface Theme {
   incoming: ColorInput
   unreadBadge: ColorInput
   unreadBadgeText: ColorInput
+  bubbleIn: ColorInput
+  bubbleOut: ColorInput
+  /** Behind the bubbles (the area wallpapers are drawn on). */
+  chatBackdrop: ColorInput
+  /** Wallpaper art color: barely visible on `chatBackdrop`. */
+  wallpaper: ColorInput
+  /** Text and hover state for clickable header buttons. */
+  button: ColorInput
+  buttonHover: ColorInput
   info: ColorInput
   success: ColorInput
   warning: ColorInput
@@ -62,6 +71,12 @@ export const builtinThemes: Record<"dark" | "light", Theme> = {
     incoming: "#3A4B5D",
     unreadBadge: "#4FAE4E",
     unreadBadgeText: "#FFFFFF",
+    bubbleIn: "#182533",
+    bubbleOut: "#2B5278",
+    chatBackdrop: "#0E1621",
+    wallpaper: "#22344A",
+    button: "#7D8E9F",
+    buttonHover: "#1F2B38",
     info: "#6AB3F3",
     success: "#4FAE4E",
     warning: "#E5A84D",
@@ -86,12 +101,23 @@ export const builtinThemes: Record<"dark" | "light", Theme> = {
     incoming: "#C9D2DB",
     unreadBadge: "#4FAE4E",
     unreadBadgeText: "#FFFFFF",
+    bubbleIn: "#FFFFFF",
+    bubbleOut: "#DCF1FF",
+    chatBackdrop: "#E7EEF4",
+    wallpaper: "#C5D3E0",
+    button: "#6B7785",
+    buttonHover: "#E7EBEF",
     info: "#2A86DB",
     success: "#2E8B57",
     warning: "#B7791F",
     error: "#D93F3F",
   },
 }
+
+/** Telegram's per-peer accent colors, used for avatar initials and sender names. Same in every theme. */
+export const peerColors = ["#E17076", "#FAA774", "#A695E7", "#7BC862", "#6EC9CB", "#65AADD", "#EE7AAE"] as const
+
+export const peerColor = (id: number) => peerColors[Math.abs(id) % peerColors.length]!
 
 const tokens = Object.keys(builtinThemes.dark).filter((k) => k !== "name") as ThemeToken[]
 

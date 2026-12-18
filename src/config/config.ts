@@ -5,6 +5,8 @@
 
 export type ArchiveMode = "collapsed" | "expanded" | "hidden"
 export type ImageMode = "inline" | "cards"
+export type MessageLayout = "list" | "bubbles"
+export type AvatarMode = "auto" | "photos" | "initials" | "off"
 
 export interface ThemeOverride {
   /** Built-in theme to start from. */
@@ -16,7 +18,8 @@ export interface Config {
   /** "auto" follows the terminal's background; otherwise a built-in or custom theme name. */
   theme: string
   themes: Record<string, ThemeOverride>
-  layout: { chatListWidth: number; narrowBreakpoint: number }
+  layout: { chatListWidth: number; sidebar: boolean; narrowBreakpoint: number }
+  chat: { layout: MessageLayout; wallpaper: string; avatars: AvatarMode }
   chatList: { archive: ArchiveMode }
   media: { images: ImageMode; cacheLimitMb: number }
   /** Command name → key(s). An empty list unbinds the command. */
@@ -26,7 +29,8 @@ export interface Config {
 export const defaultConfig = (): Config => ({
   theme: "auto",
   themes: {},
-  layout: { chatListWidth: 32, narrowBreakpoint: 80 },
+  layout: { chatListWidth: 34, sidebar: true, narrowBreakpoint: 80 },
+  chat: { layout: "list", wallpaper: "doodles", avatars: "auto" },
   chatList: { archive: "collapsed" },
   media: { images: "inline", cacheLimitMb: 1024 },
   keys: {},
@@ -70,7 +74,7 @@ export function parseConfig(doc: unknown): LoadedConfig {
   }
 
   for (const k of Object.keys(doc)) {
-    if (!["theme", "themes", "layout", "chat_list", "media", "keys"].includes(k)) warn(k, "is not a known setting")
+    if (!["theme", "themes", "layout", "chat", "chat_list", "media", "keys"].includes(k)) warn(k, "is not a known setting")
   }
 
   if (doc.theme !== undefined) {
@@ -95,9 +99,21 @@ export function parseConfig(doc: unknown): LoadedConfig {
     config.themes[name] = { base, colors }
   }
 
-  const layout = section("layout", ["chat_list_width", "narrow_breakpoint"])
+  const layout = section("layout", ["chat_list_width", "sidebar", "narrow_breakpoint"])
   int("layout.chat_list_width", layout.chat_list_width, 20, 80, (n) => (config.layout.chatListWidth = n))
+  if (layout.sidebar !== undefined) {
+    if (typeof layout.sidebar === "boolean") config.layout.sidebar = layout.sidebar
+    else warn("layout.sidebar", "must be true or false")
+  }
   int("layout.narrow_breakpoint", layout.narrow_breakpoint, 40, 300, (n) => (config.layout.narrowBreakpoint = n))
+
+  const chat = section("chat", ["layout", "wallpaper", "avatars"])
+  oneOf("chat.layout", chat.layout, ["list", "bubbles"] as const, (s) => (config.chat.layout = s))
+  oneOf("chat.avatars", chat.avatars, ["auto", "photos", "initials", "off"] as const, (s) => (config.chat.avatars = s))
+  if (chat.wallpaper !== undefined) {
+    if (typeof chat.wallpaper === "string" && chat.wallpaper) config.chat.wallpaper = chat.wallpaper
+    else warn("chat.wallpaper", 'must be a wallpaper name or "none"')
+  }
 
   const chatList = section("chat_list", ["archive"])
   oneOf("chat_list.archive", chatList.archive, ["collapsed", "expanded", "hidden"] as const, (s) => (config.chatList.archive = s))

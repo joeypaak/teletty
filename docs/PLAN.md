@@ -40,6 +40,10 @@ Out of v1: desktop notifications, typing and online status, voice messages and s
 | --- | --- |
 | Input model (Q5, Q11) | Mouse first, keyboard complete. No vim modes. Telegram Desktop-style keys (Ctrl+K search, Alt+↑/↓ chats, ↑ edits your last message, Esc cancels or closes, Ctrl+↑/↓ select a message). All keys live in one table (`@opentui/keymap`) and can be overridden in TOML. A vim preset is possible later. |
 | Layout (Q6, Q23) | Adaptive. 80 columns or more: chat list (~32 columns, resizable with a draggable divider) beside the chat. Under 80: one screen at a time. |
+| Chat list panel | Can be hidden (◧ button at the top of the chat, or Alt+S) and resized by dragging its edge (or Alt+Shift+←/→). Width 24 to 80 columns, never leaving the chat under 40. Remembered in `preferences.json`. |
+| Message layouts | Two layouts, switchable in the chat header or with Alt+L: **list** (all left-aligned with accent bars) and **bubbles** (yours on the right, half-block rounded corners, names only in groups). |
+| Wallpapers | Bubbles can show faint ASCII art behind the messages. teletty ships original patterns; users add `.txt` art in `~/.config/teletty/wallpapers/`, e.g. made from their own photos with ascii-magic.com (whose output belongs to its creator). We don't bundle third-party art. |
+| Profile pictures | Pulled forward from M3. Real photos via OpenTUI `<image>` when the terminal supports kitty graphics or sixel (not in tmux), showing TDLib's inline minithumbnail while the small photo downloads. Otherwise Telegram-style colored initials. `chat.avatars` = auto/photos/initials/off. |
 | Folders (Q18, Q38) | Our own tab bar above the chat list: tabs sized to their names, unread badges, scrolls sideways. Archive is a row at the top of the list that can be collapsed or hidden. |
 | Topics (Q21) | Opening a topic group shows its topic list in the chat pane. A back arrow returns to it. |
 | Message actions (Q10) | Right-click context menu, plus keyboard shortcuts on the selected message. No hover buttons. |

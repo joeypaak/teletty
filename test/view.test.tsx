@@ -1,0 +1,151 @@
+import { afterEach, expect, test } from "bun:test"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { deflateSync } from "node:zlib"
+import { defaultConfig } from "../src/config/config"
+import { initials } from "../src/ui/avatar"
+import { locate, renderApp, type Setup } from "./helpers"
+
+let setup: Setup | undefined
+afterEach(async () => {
+  await setup?.dispose()
+  setup = undefined
+})
+
+test("the header button hides and shows the chat list", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  const at = locate(setup.captureCharFrame(), "◧")
+  await setup.mockMouse.click(at.x, at.y)
+  await setup.waitForFrame((f) => !f.includes("teletty dev") && f.includes("☰"))
+  expect(app.saved.at(-1)?.sidebarVisible).toBe(false)
+  const again = locate(setup.captureCharFrame(), "☰")
+  await setup.mockMouse.click(again.x, again.y)
+  await setup.waitForFrame((f) => f.includes("teletty dev"))
+})
+
+test("Alt+S toggles the chat list", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  setup.mockInput.pressKey("s", { meta: true })
+  await setup.waitForFrame((f) => !f.includes("teletty dev"))
+  expect(app.prefs.prefs.sidebarVisible).toBe(false)
+})
+
+test("dragging the divider resizes the chat list and saves once at the end", async () => {
+  const app = await renderApp({ width: 120 })
+  setup = app.setup
+  const start = app.prefs.prefs.sidebarWidth // handle sits right after the sidebar
+  await setup.mockMouse.drag(start, 10, start + 16, 10)
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(start + 16)
+  expect(app.saved.at(-1)?.sidebarWidth).toBe(start + 16)
+})
+
+test("the chat list can't be squeezed below its minimum or crush the chat", async () => {
+  const app = await renderApp({ width: 100 })
+  setup = app.setup
+  const start = app.prefs.prefs.sidebarWidth
+  await setup.mockMouse.drag(start, 10, 2, 10)
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(24)
+  await setup.mockMouse.drag(24, 10, 99, 10)
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(60) // 100 columns - 40 for the chat
+})
+
+test("Alt+Shift+→ widens the chat list", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  const start = app.prefs.prefs.sidebarWidth
+  setup.mockInput.pressKey("ARROW_RIGHT", { meta: true, shift: true })
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(start + 2)
+})
+
+test("switching to bubbles and back from the header", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  const at = locate(setup.captureCharFrame(), "Bubbles")
+  await setup.mockMouse.click(at.x, at.y)
+  await setup.waitForFrame((f) => f.includes("▗▄") && f.includes("Wallpaper"))
+  expect(app.saved.at(-1)?.messageLayout).toBe("bubbles")
+  const back = locate(setup.captureCharFrame(), "List")
+  await setup.mockMouse.click(back.x, back.y)
+  await setup.waitForFrame((f) => !f.includes("▗▄"))
+})
+
+test("bubbles: yours on the right, others on the left", async () => {
+  const app = await renderApp({ prefs: { messageLayout: "bubbles", wallpaper: "none" } })
+  setup = app.setup
+  await app.store.actions.selectChat(11)
+  await app.store.actions.send("mine")
+  const frame = await setup.waitForFrame((f) => f.includes("mine") && f.includes("Very 1870s"))
+  // The bubble shows "mine" followed by its time; the sidebar preview shows "mine" with a badge.
+  const bubble = frame.split("\n").map((line, y) => ({ y, x: line.search(/mine  \d\d:\d\d/) })).find((p) => p.x >= 0)!
+  expect(bubble.x).toBeGreaterThan(locate(frame, "Very 1870s").x + 20)
+})
+
+test("wallpaper dialog previews live, Enter keeps, Esc reverts", async () => {
+  const app = await renderApp({ prefs: { messageLayout: "bubbles", wallpaper: "doodles" } })
+  setup = app.setup
+  setup.mockInput.pressKey("w", { meta: true })
+  await setup.waitForFrame((f) => f.includes("ascii-magic.com"))
+  setup.mockInput.pressKey("ARROW_DOWN") // None → doodles → dots…
+  await setup.flush()
+  expect(app.prefs.prefs.wallpaper).toBe("dots")
+  setup.mockInput.pressEscape()
+  await Bun.sleep(100)
+  await setup.waitForFrame((f) => !f.includes("ascii-magic.com"))
+  expect(app.prefs.prefs.wallpaper).toBe("doodles")
+
+  setup.mockInput.pressKey("w", { meta: true })
+  await setup.waitForFrame((f) => f.includes("ascii-magic.com"))
+  setup.mockInput.pressKey("ARROW_UP")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => !f.includes("ascii-magic.com"))
+  expect(app.saved.at(-1)?.wallpaper).toBe("none")
+})
+
+test("avatars fall back to colored initials", async () => {
+  const app = await renderApp({ width: 100 })
+  setup = app.setup
+  expect(setup.captureCharFrame()).toContain("SM")
+  expect(initials("Alice Morse")).toBe("AM")
+  expect(initials("🚀 teletty dev")).toBe("TD")
+  expect(initials("")).toBe("?")
+})
+/** A solid-color PNG, so the test doesn't need an image fixture. */
+function png(size: number, rgb: [number, number, number]): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(Bun.hash.crc32(body) >>> 0)
+    return Buffer.concat([len, body, crc])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(size, 0)
+  ihdr.writeUInt32BE(size, 4)
+  ihdr.set([8, 2, 0, 0, 0], 8) // 8-bit RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: size }, () => rgb).flat())])
+  const raw = Buffer.concat(Array.from({ length: size }, () => row))
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
+}
+
+test("with photos on, a downloaded profile picture replaces the initials", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "avatar-")), "alice.png")
+  writeFileSync(path, png(32, [200, 60, 90]))
+  const config = defaultConfig()
+  config.chat.avatars = "photos"
+  const app = await renderApp({ config, width: 100 })
+  setup = app.setup
+  app.store.dispatch({ type: "chatPatch", chatId: 11, patch: { photo: { fileId: 77 } } })
+  app.store.dispatch({ type: "file", file: { id: 77, path, done: true } })
+  const alice = (f: string) => f.split("\n").find((l) => l.includes("1870s"))!
+  await setup.waitForFrame((f) => !alice(f).includes(" A "))
+  expect(app.store.tg.files[77]?.done).toBe(true)
+  expect(setup.captureCharFrame()).toContain("SM") // chats without a photo keep their initials
+})

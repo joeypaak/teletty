@@ -22,6 +22,7 @@ const describe = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function createAppStore(telegram: TelegramService, log: Logger) {
   const [tg, setTg] = createStore(initialTelegramState())
   const [view, setView] = createStore<ViewState>({ list: { kind: "main" } })
+  const requested = new Set<number>()
 
   const dispatch = (event: TelegramEvent) => {
     if (event.type === "error") log.warn("telegram error:", event.message)
@@ -78,6 +79,13 @@ export function createAppStore(telegram: TelegramService, log: Logger) {
       const trimmed = text.trim()
       if (chatId === undefined || !trimmed) return
       await attempt("send the message", () => telegram.sendText(chatId, trimmed))
+    },
+
+    /** Download a file once (avatars, later media). Progress arrives as `file` events. */
+    downloadFile(fileId: number) {
+      if (requested.has(fileId) || tg.files[fileId]?.done) return
+      requested.add(fileId)
+      void attempt("download a file", () => telegram.downloadFile(fileId))
     },
 
     /** Remove and return errors waiting to be shown. */

@@ -2,7 +2,7 @@ import { For } from "solid-js"
 import { commandSpecs, formatKey, type CommandName } from "./keys"
 import { useTheme } from "./theme"
 
-const groups = ["General", "Chats", "Messages"] as const
+const groups = ["General", "View", "Chats", "Messages"] as const
 
 /** Body of the keyboard shortcuts dialog. Lists the effective (user-overridden) keys. */
 export function HelpOverlay(props: { keys: Record<CommandName, string[]> }) {

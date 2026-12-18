@@ -13,8 +13,9 @@ Every product and technical decision is in `docs/PLAN.md`. Read it before changi
 - `src/state/reducer.ts`: `reduce(state, event)`, the only way Telegram state changes.
 - `src/state/store.ts`: the Solid store and actions. Actions call `TelegramService` and feed results back in as events.
 - `src/state/ui.ts`: UI-only state (overlay stack, toasts).
+- `src/state/prefs.ts`: in-app choices (sidebar visibility and width, message layout, wallpaper), saved to `preferences.json`; config.toml supplies the defaults and is never written.
 - `src/state/selectors.ts`: derived data (chat ordering, display names, previews).
-- `src/ui/`: components. `theme.tsx` holds the color tokens, `keys.ts` the shortcut table, `overlay-host.tsx` the dialogs, `toast-host.tsx` the toasts.
+- `src/ui/`: components. `theme.tsx` holds the color tokens, `keys.ts` the shortcut table, `overlay-host.tsx` the dialogs, `toast-host.tsx` the toasts, `messages.tsx` the list and bubble layouts, `wallpapers.ts` ASCII-art wallpapers, `avatar.tsx` profile pictures with an initials fallback.
 - `src/config/`: XDG paths, `config.toml` parsing, API credentials, keychain database key.
 - `src/log.ts`: file logger. Nothing may write to stdout/stderr while the UI runs.
 
