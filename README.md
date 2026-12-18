@@ -104,7 +104,7 @@ Type `/` to filter commands. Use ↑/↓ and Enter or click a result. Local acti
 
 Formatting shortcuts wrap selected text or insert paired markers. Some terminals need the Kitty keyboard protocol for Ctrl+, Ctrl+I and Ctrl+Shift combinations. Use F2 for Settings and Alt+I for italics if needed.
 
-To highlight a code block, put the language after the opening backticks. OpenTUI includes JavaScript (`js`), TypeScript (`ts`), TSX, Zig and Markdown (`md`). Other blocks display as plain code.
+To highlight a code block, put the language after the opening backticks. teletty highlights Python (`python`, `py`, `python3`), JavaScript (`js`), TypeScript (`ts`), TSX, Zig and Markdown (`md`). Other blocks display as plain code.
 
 ````text
 ```ts

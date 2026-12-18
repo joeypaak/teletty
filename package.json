@@ -21,7 +21,8 @@
     "@opentui/solid": "^0.9.19",
     "prebuilt-tdlib": "^0.1008072.0",
     "solid-js": "^1.9",
-    "tdl": "^8.1.0"
+    "tdl": "^8.1.0",
+    "tree-sitter-python": "0.25.0"
   },
   "version": "0.0.1",
   "description": "Telegram in your terminal, built with OpenTUI",

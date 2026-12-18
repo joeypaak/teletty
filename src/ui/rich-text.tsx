@@ -1,4 +1,5 @@
-import { parseColor, StyledText, SyntaxStyle, TextAttributes, type TextChunk, type TextRenderable } from "@opentui/core"
+import { fileURLToPath } from "node:url"
+import { addDefaultParsers, parseColor, StyledText, SyntaxStyle, TextAttributes, type TextChunk, type TextRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
 import { createContext, createEffect, createMemo, For, Match, onCleanup, Switch, useContext } from "solid-js"
 import { spoilerMask, splitBlocks } from "../telegram/text"
@@ -153,7 +154,14 @@ function Paragraph(props: { text: FormattedText; reveal: boolean }) {
 }
 
 // Only use bundled grammars. A message's language tag must never trigger a download.
+addDefaultParsers([{
+  filetype: "python",
+  wasm: fileURLToPath(import.meta.resolve("tree-sitter-python/tree-sitter-python.wasm")),
+  queries: { highlights: [fileURLToPath(import.meta.resolve("tree-sitter-python/queries/highlights.scm"))] },
+}])
+
 const grammars = new Map([
+  ["py", "python"], ["python", "python"], ["python3", "python"],
   ["js", "javascript"], ["jsx", "javascript"], ["javascript", "javascript"],
   ["ts", "typescript"], ["typescript", "typescript"], ["tsx", "typescriptreact"],
   ["typescriptreact", "typescriptreact"], ["md", "markdown"], ["markdown", "markdown"], ["zig", "zig"],

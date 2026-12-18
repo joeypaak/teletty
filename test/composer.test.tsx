@@ -88,13 +88,17 @@ test("Esc dismisses slash suggestions and keeps the text for a literal send", as
   await s.waitForFrame(f => f.includes("Write a message"))
   expect(app.store.actions.activeMessages().at(-1)?.content).toEqual({ kind:"text", text:{ text:"/help", entities:[] } })
 })
-test("a fenced TS block highlights keywords and still copies the original code", async () => {
+test.each([
+  ["ts", "const result = 42", "const"],
+  ["python", "import numpy as np\n\na = np.array([1, 2, 3])\nprint(a)", "import"],
+  ["py", "def greet():", "def"],
+])("a fenced %s block highlights keywords and still copies the original code", async (language, source, token) => {
   const app = await start()
-  const source = "const result = 42"
-  await app.store.actions.send("```ts\n" + source + "\n```")
-  await s.waitForFrame(f => f.includes(source))
-  const pos = locate(s.captureCharFrame(), source, 36)
-  const keyword = () => s.captureSpans().lines[pos.y]?.spans.find(span => span.text.trim() === "const")
+  const firstLine = source.split("\n")[0]!
+  await app.store.actions.send("```" + language + "\n" + source + "\n```")
+  await s.waitForFrame(f => f.includes(firstLine))
+  const pos = locate(s.captureCharFrame(), firstLine, 36)
+  const keyword = () => s.captureSpans().lines[pos.y]?.spans.find(span => span.text.trim() === token)
   for (let i = 0; i < 60 && !keyword(); i++) {
     await Bun.sleep(20)
     await s.flush()
