@@ -28,6 +28,8 @@ export type GrammarState = "loading" | "ready" | "failed"
 export interface SyntaxOptions {
   /** Where extracted queries and downloaded grammars are kept, e.g. ~/.cache/teletty/syntax. */
   cacheDir: string
+  /** Pre-extracted bundled grammars directory (shipped next to compiled release binaries). */
+  bundledDir?: string
   mode: () => SyntaxMode
   fetch?: (url: string) => Promise<Response>
   /** Hand a parser to OpenTUI. Tests can capture it instead. */
@@ -85,11 +87,17 @@ export function createSyntax(opts: SyntaxOptions) {
     const known = bundledLoaded.get(g.id)
     if (known !== undefined) return known
     try {
-      const { wasm, query } = bundledPackage(g)
-      // Content-hashed filename so package upgrades never reuse a stale query file.
-      const file = join(opts.cacheDir, "bundled", `${g.id}-${sha256(query).slice(0, 12)}.scm`)
-      if (!existsSync(file)) writeAtomic(file, query)
-      register({ filetype: g.id, wasm, queries: { highlights: [file] } })
+      const prebuiltWasm = opts.bundledDir && join(opts.bundledDir, g.id, "parser.wasm")
+      const prebuiltQuery = opts.bundledDir && join(opts.bundledDir, g.id, "highlights.scm")
+      if (prebuiltWasm && prebuiltQuery && existsSync(prebuiltWasm) && existsSync(prebuiltQuery)) {
+        register({ filetype: g.id, wasm: prebuiltWasm, queries: { highlights: [prebuiltQuery] } })
+      } else {
+        const { wasm, query } = bundledPackage(g)
+        // Content-hashed filename so package upgrades never reuse a stale query file.
+        const file = join(opts.cacheDir, "bundled", `${g.id}-${sha256(query).slice(0, 12)}.scm`)
+        if (!existsSync(file)) writeAtomic(file, query)
+        register({ filetype: g.id, wasm, queries: { highlights: [file] } })
+      }
       bundledLoaded.set(g.id, true)
     } catch (e) {
       log.warn(`syntax: can't load ${g.id}`, e)
@@ -102,11 +110,15 @@ export function createSyntax(opts: SyntaxOptions) {
   function loadPython(): boolean {
     if (pythonLoaded !== undefined) return pythonLoaded
     try {
-      register({
-        filetype: "python",
-        wasm: fileURLToPath(import.meta.resolve("tree-sitter-python/tree-sitter-python.wasm")),
-        queries: { highlights: [fileURLToPath(import.meta.resolve("tree-sitter-python/queries/highlights.scm"))] },
-      })
+      const prebuiltWasm = opts.bundledDir && join(opts.bundledDir, "python", "parser.wasm")
+      const prebuiltQuery = opts.bundledDir && join(opts.bundledDir, "python", "highlights.scm")
+      const wasm = prebuiltWasm && existsSync(prebuiltWasm)
+        ? prebuiltWasm
+        : fileURLToPath(import.meta.resolve("tree-sitter-python/tree-sitter-python.wasm"))
+      const query = prebuiltQuery && existsSync(prebuiltQuery)
+        ? prebuiltQuery
+        : fileURLToPath(import.meta.resolve("tree-sitter-python/queries/highlights.scm"))
+      register({ filetype: "python", wasm, queries: { highlights: [query] } })
       pythonLoaded = true
     } catch (e) {
       log.warn("syntax: can't load python", e)

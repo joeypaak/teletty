@@ -4,7 +4,25 @@ Telegram in your terminal. Mouse-first, keyboard-complete, built with [OpenTUI](
 
 > Early development: milestone M4 (reactions, polls, bot buttons, forums and message search). See [docs/PLAN.md](docs/PLAN.md).
 
-## Try it
+## Install
+
+### Standalone binary (macOS & Linux, no Bun required)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/joeypaak/teletty/main/install.sh | sh
+```
+
+Installs `teletty` into `~/.local/lib/teletty` and links `~/.local/bin/teletty`. Set `TELETTY_VERSION=v0.1.0` to pin a release, or `TELETTY_INSTALL_DIR` / `TELETTY_BIN_DIR` to customize paths.
+
+### npm (requires [Bun](https://bun.sh))
+
+```sh
+bun add -g teletty
+# or run without installing:
+bunx teletty
+```
+
+## Try it from source
 
 ```sh
 bun install

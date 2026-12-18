@@ -1,4 +1,9 @@
 import { expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+import { findBundledGrammarsDir, findBundledTdjson, findDemoAssetsDir } from "../src/config/assets"
 import { defaultConfig, parseConfig } from "../src/config/config"
 import { mergePrefs } from "../src/state/prefs"
 import { resolveBindings } from "../src/ui/keys"
@@ -104,4 +109,38 @@ test("saved preferences override config defaults but ignore junk", () => {
   })
   expect(mergePrefs(defaults, { sidebarWidth: 3, messageLayout: "cards" })).toEqual(defaults)
   expect(mergePrefs(defaults, "garbage")).toEqual(defaults)
+})
+
+test("runtime asset lookup resolves sibling libtdjson, grammars, and demo assets across symlinked binaries", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "teletty-assets-test-")))
+  try {
+    const appDir = join(root, "lib", "teletty")
+    const binDir = join(root, "bin")
+    mkdirSync(join(appDir, "grammars"), { recursive: true })
+    mkdirSync(join(appDir, "assets", "demo"), { recursive: true })
+    mkdirSync(binDir, { recursive: true })
+
+    const realBin = join(appDir, "teletty")
+    const linkedBin = join(binDir, "teletty")
+    writeFileSync(realBin, "")
+    writeFileSync(join(appDir, "libtdjson.so"), "")
+    symlinkSync(realBin, linkedBin)
+
+    expect(findBundledTdjson({ execPath: linkedBin, platform: "linux", env: {} })).toBe(join(appDir, "libtdjson.so"))
+    expect(findBundledTdjson({ execPath: linkedBin, platform: "linux", env: { TELETTY_TDJSON: "/custom/libtdjson.so" } })).toBe("/custom/libtdjson.so")
+    expect(findBundledTdjson({ execPath: linkedBin, platform: "darwin", env: {} })).toBeUndefined()
+    expect(findBundledGrammarsDir({ execPath: linkedBin })).toBe(join(appDir, "grammars"))
+    expect(findDemoAssetsDir({ execPath: linkedBin, moduleUrl: "file:///nonexistent/dist/cli.js" })).toBe(join(appDir, "assets", "demo"))
+
+    // npm dist/cli.js layout (no sibling assets beside bun executable)
+    const pkgDir = join(root, "pkg")
+    mkdirSync(join(pkgDir, "dist"), { recursive: true })
+    mkdirSync(join(pkgDir, "assets", "demo"), { recursive: true })
+    expect(findDemoAssetsDir({
+      execPath: join(root, "other-bun"),
+      moduleUrl: pathToFileURL(join(pkgDir, "dist", "cli.js")).href,
+    })).toBe(join(pkgDir, "assets", "demo"))
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

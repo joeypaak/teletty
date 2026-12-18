@@ -1,11 +1,11 @@
+import { basename, join } from "node:path"
+import { findDemoAssetsDir } from "../config/assets"
 import { messagePreview } from "../state/selectors"
-import { basename } from "node:path"
-import { fileURLToPath } from "node:url"
 import { detectUrls, parseMarkdown, toMarkdown } from "./text"
 import type { Topic, AuthState, Chat, ChatId, ChatListRef, ChatProfile, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, OutgoingMedia, ProfileMember, SharedMediaTab, TelegramEvent, TelegramService, TextEntity, User } from "./types"
 
 /** Original media made for the demo with ffmpeg's generators (fractals, cellular automata). */
-const assetDir = fileURLToPath(new URL("../../assets/demo/", import.meta.url))
+const assetDir = findDemoAssetsDir({ moduleUrl: import.meta.url })
 
 /** Demo files by TDLib-style id. The video "downloads" slowly, to show progress. */
 const demoFiles: Record<number, { name: string; slow?: boolean }> = {
@@ -22,7 +22,7 @@ const demoFiles: Record<number, { name: string; slow?: boolean }> = {
   911: { name: "voice.ogg" },
   912: { name: "heart.webp" },
 }
-const fileSize = (id: number) => Bun.file(assetDir + demoFiles[id]!.name).size
+const fileSize = (id: number) => Bun.file(join(assetDir, demoFiles[id]!.name)).size
 const remote = (id: number) => ({ id, size: fileSize(id) })
 const pic = (id: number, width: number, height: number) => ({ file: remote(id), width, height })
 
@@ -500,7 +500,7 @@ export class DemoService implements TelegramService {
     }
     const f = demoFiles[fileId]
     if (!f) return undefined
-    const path = assetDir + f.name
+    const path = join(assetDir, f.name)
     const size = fileSize(fileId)
     const done: FileInfo = { id: fileId, path, done: true, size, downloaded: size }
     if (!f.slow) {

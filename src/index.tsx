@@ -4,6 +4,7 @@ import { existsSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import pkg from "../package.json" with { type: "json" }
 import { Root } from "./app"
+import { findBundledGrammarsDir, findBundledTdjson } from "./config/assets"
 import { loadConfig } from "./config/config"
 import { readCredentials } from "./config/credentials"
 import { getDatabaseKey } from "./config/keychain"
@@ -37,6 +38,7 @@ warnings.push(...bindings.warnings)
 const prefs = createPrefsStore(loadPrefs(paths.preferencesFile, prefsFromConfig(config)), savePrefsTo(paths.preferencesFile))
 const syntax = createSyntax({
   cacheDir: join(paths.cacheDir, "syntax"),
+  bundledDir: findBundledGrammarsDir(),
   mode: () => prefs.prefs.syntax ?? config.chat.syntax,
   log,
 })
@@ -61,7 +63,7 @@ async function createTelegram(): Promise<TelegramService> {
       useTestDc,
       logFile: join(paths.logDir, "tdlib.log"),
       verbosity: debug ? 4 : 1,
-      tdjsonPath: process.env.TELETTY_TDJSON,
+      tdjsonPath: findBundledTdjson(),
       appVersion: pkg.version,
     },
     log,

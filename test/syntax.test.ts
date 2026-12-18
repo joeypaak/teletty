@@ -1,6 +1,6 @@
 import { getTreeSitterClient, type FiletypeParserOptions } from "@opentui/core"
 import { afterAll, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -266,4 +266,39 @@ test("failed downloads back off for a minute, then retry and succeed", async () 
   syntax.request("tretry")
   await waitUntil(() => syntax.state("tretry") === "ready")
   expect(calls).toBe(2)
+})
+
+test("bundledDir supplies pre-extracted grammars and python without touching cacheDir", () => {
+  const dir = makeCache()
+  const bundledDir = join(dir, "grammars")
+  const cacheDir = join(dir, "cache")
+  for (const id of ["rust", "python"]) {
+    mkdirSync(join(bundledDir, id), { recursive: true })
+    writeFileSync(join(bundledDir, id, "parser.wasm"), new Uint8Array([0, 97, 115, 109]))
+    writeFileSync(join(bundledDir, id, "highlights.scm"), "(identifier) @variable\n")
+  }
+
+  const registered: FiletypeParserOptions[] = []
+  const syntax = createSyntax({
+    cacheDir,
+    bundledDir,
+    mode: () => "bundled",
+    register: p => registered.push(p),
+  })
+
+  expect(syntax.filetype("rs")).toBe("rust")
+  expect(syntax.filetype("py")).toBe("python")
+  expect(registered).toEqual([
+    {
+      filetype: "rust",
+      wasm: join(bundledDir, "rust", "parser.wasm"),
+      queries: { highlights: [join(bundledDir, "rust", "highlights.scm")] },
+    },
+    {
+      filetype: "python",
+      wasm: join(bundledDir, "python", "parser.wasm"),
+      queries: { highlights: [join(bundledDir, "python", "highlights.scm")] },
+    },
+  ])
+  expect(existsSync(cacheDir)).toBe(false)
 })

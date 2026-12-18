@@ -1,11 +1,49 @@
 {
   "name": "teletty",
+  "version": "0.1.0",
+  "description": "Telegram in your terminal, built with OpenTUI",
+  "license": "MIT",
   "type": "module",
-  "private": true,
+  "bin": {
+    "teletty": "dist/cli.js"
+  },
+  "files": [
+    "dist/cli.js",
+    "assets/demo",
+    "README.md",
+    "LICENSE"
+  ],
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "engines": {
+    "bun": ">=1.3.14"
+  },
+  "keywords": [
+    "telegram",
+    "tui",
+    "terminal",
+    "tdlib",
+    "opentui",
+    "chat",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joeypaak/teletty.git"
+  },
+  "homepage": "https://github.com/joeypaak/teletty#readme",
+  "bugs": {
+    "url": "https://github.com/joeypaak/teletty/issues"
+  },
   "scripts": {
     "start": "bun src/index.tsx",
     "dev": "bun --watch src/index.tsx",
     "demo": "bun src/index.tsx --demo",
+    "build:npm": "bun scripts/build.ts npm",
+    "build:release": "bun scripts/build.ts release",
+    "prepublishOnly": "bun -e 'if (!require(\"node:fs\").existsSync(\"dist/cli.js\")) throw new Error(\"Missing dist/cli.js — run bun run build:npm first\")'",
     "test": "bun test",
     "test:integration": "TELETTY_INTEGRATION=1 bun test test/integration",
     "typecheck": "bun check"
@@ -46,11 +84,5 @@
     "solid-js": "^1.9",
     "tdl": "^8.1.0",
     "tree-sitter-python": "0.25.0"
-  },
-  "version": "0.0.1",
-  "description": "Telegram in your terminal, built with OpenTUI",
-  "bin": {
-    "teletty": "src/index.tsx"
-  },
-  "license": "MIT"
+  }
 }

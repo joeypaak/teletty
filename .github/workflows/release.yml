@@ -1,0 +1,134 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Verify tag matches package.json version
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          pkg_version="$(bun -e 'console.log((await Bun.file("package.json").json()).version)')"
+          if [ "$tag_version" != "$pkg_version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $pkg_version" >&2
+            exit 1
+          fi
+      - run: bun install --frozen-lockfile
+      - run: bun check
+      - run: bun test
+
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            os: macos-14
+          - target: darwin-x64
+            os: macos-15-intel
+          - target: linux-x64
+            os: ubuntu-22.04
+          - target: linux-arm64
+            os: ubuntu-22.04-arm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Build standalone release archive
+        env:
+          TELETTY_API_ID: ${{ secrets.TELETTY_API_ID }}
+          TELETTY_API_HASH: ${{ secrets.TELETTY_API_HASH }}
+        run: bun scripts/build.ts release --target=${{ matrix.target }}
+      - name: Smoke-test compiled binary
+        run: |
+          tmpdir="$(mktemp -d)"
+          tar -xzf "dist/release/teletty-${{ matrix.target }}.tar.gz" -C "$tmpdir"
+          ver="$("$tmpdir/teletty-${{ matrix.target }}/teletty" --version)"
+          echo "Binary version: $ver"
+          test "$ver" = "${GITHUB_REF_NAME#v}"
+          rm -rf "$tmpdir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teletty-${{ matrix.target }}
+          path: |
+            dist/release/teletty-${{ matrix.target }}.tar.gz
+            dist/release/teletty-${{ matrix.target }}.tar.gz.sha256
+
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Build checksums.txt
+        run: |
+          LC_ALL=C sort release-assets/*.sha256 > release-assets/checksums.txt
+          cat release-assets/checksums.txt
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber \
+              release-assets/*.tar.gz \
+              release-assets/checksums.txt
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes \
+              release-assets/*.tar.gz \
+              release-assets/checksums.txt
+          fi
+
+  npm:
+    needs: verify
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Build npm bundle
+        env:
+          TELETTY_API_ID: ${{ secrets.TELETTY_API_ID }}
+          TELETTY_API_HASH: ${{ secrets.TELETTY_API_HASH }}
+        run: bun run build:npm
+      - name: Smoke-test npm bundle
+        run: |
+          ver="$(bun dist/cli.js --version)"
+          echo "npm bundle version: $ver"
+          test "$ver" = "${GITHUB_REF_NAME#v}"
+      - name: Publish to npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
+          fi
+          npm publish --access public --provenance
