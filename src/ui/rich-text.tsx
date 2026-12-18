@@ -1,6 +1,6 @@
-import { parseColor, StyledText, TextAttributes, type TextChunk, type TextRenderable } from "@opentui/core"
+import { parseColor, StyledText, SyntaxStyle, TextAttributes, type TextChunk, type TextRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
-import { createContext, createEffect, createMemo, For, Match, Switch, useContext } from "solid-js"
+import { createContext, createEffect, createMemo, For, Match, onCleanup, Switch, useContext } from "solid-js"
 import { spoilerMask, splitBlocks } from "../telegram/text"
 import type { FormattedText, TextEntity } from "../telegram/types"
 import { barBorder } from "./borders"
@@ -152,6 +152,33 @@ function Paragraph(props: { text: FormattedText; reveal: boolean }) {
   )
 }
 
+// Only use bundled grammars. A message's language tag must never trigger a download.
+const grammars = new Map([
+  ["js", "javascript"], ["jsx", "javascript"], ["javascript", "javascript"],
+  ["ts", "typescript"], ["typescript", "typescript"], ["tsx", "typescriptreact"],
+  ["typescriptreact", "typescriptreact"], ["md", "markdown"], ["markdown", "markdown"], ["zig", "zig"],
+])
+
+function CodeBlock(props: { source: string; language?: string }) {
+  const theme = useTheme()
+  const renderer = useRenderer()
+  const filetype = props.language && grammars.get(props.language.toLowerCase())
+  if (!filetype) return <text fg={theme().code} wrapMode="char">{props.source}</text>
+  const style = createMemo(() => {
+    const t = theme()
+    const syntax = SyntaxStyle.fromStyles({
+      default: { fg: t.text }, keyword: { fg: t.accent, bold: true },
+      string: { fg: t.success }, comment: { fg: t.muted, italic: true },
+      function: { fg: t.link }, type: { fg: t.code }, number: { fg: t.warning },
+      boolean: { fg: t.warning }, constant: { fg: t.code }, operator: { fg: t.accent },
+      punctuation: { fg: t.muted }, property: { fg: t.link },
+    }, renderer.nativeScene)
+    onCleanup(() => syntax.destroy())
+    return syntax
+  })
+  return <code content={props.source} filetype={filetype} syntaxStyle={style()} fg={theme().text} wrapMode="char" conceal={false} drawUnstyledText />
+}
+
 /** A message's text: paragraphs, code blocks (own background) and quotes (accent bar). */
 export function RichText(props: { text: FormattedText; reveal?: boolean }) {
   const theme = useTheme()
@@ -175,9 +202,7 @@ export function RichText(props: { text: FormattedText; reveal?: boolean }) {
                   actions.copyCode(block.text.text)
                 }}
               >
-                <text fg={theme().code} wrapMode="char">
-                  {block.text.text}
-                </text>
+                <CodeBlock source={block.text.text} language={block.kind === "pre" ? block.language : undefined} />
               </box>
             </Match>
             <Match when={block.kind === "quote"}>

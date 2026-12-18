@@ -146,6 +146,11 @@ export interface Reaction {
   chosen: boolean
 }
 
+export interface BotCommand {
+  command: string
+  description: string
+}
+
 export type BotButton = { text: string } & (
   | { kind: "url"; url: string }
   | { kind: "callback"; data: string }
@@ -296,6 +301,7 @@ export interface TelegramService {
   loadChats(list: ChatListRef, limit: number): Promise<boolean>
   /** Messages older than `fromMessageId` (0 = newest), oldest first. */
   getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number, topicId?: number): Promise<Message[]>
+  botCommands(chatId: ChatId): Promise<BotCommand[]>
   reactions(m: Message): Promise<string[]>
   react(m: Message, emoji: string, remove: boolean): Promise<void>
   vote(m: Message, options: number[]): Promise<void>

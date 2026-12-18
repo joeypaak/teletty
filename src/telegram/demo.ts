@@ -288,6 +288,13 @@ export class DemoService implements TelegramService {
 
   async topics() { return structuredClone(this.forum) }
 
+  async botCommands(chatId: number) {
+    return chatId === 16 ? [
+      { command: "/build@workshopbot", description: "Check the build" },
+      { command: "/docs@workshopbot", description: "Project documentation" },
+    ] : []
+  }
+
   async reactions() { return ["👍", "❤️", "🔥", "🎉", "👀", "👏", "😁", "🤔", "💯", "🤩", "🤝", "⚡"] }
 
   async react(m: Message, emoji: string, remove: boolean) {

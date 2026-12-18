@@ -170,6 +170,9 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       return false
     },
 
+    async botCommands(chatId: ChatId) {
+      try { return await telegram.botCommands(chatId) } catch { return [] }
+    },
     async reactions(m: Message) {
       try { return await telegram.reactions(m) } catch { return [] }
     },

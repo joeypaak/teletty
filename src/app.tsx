@@ -7,7 +7,7 @@ import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import { KeymapProvider, useBindings } from "@opentui/keymap/solid"
 import { CliRenderEvents, type TerminalCapabilities } from "@opentui/core"
 import { useRenderer, useTerminalDimensions } from "@opentui/solid"
-import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js"
 import type { Config } from "./config/config"
 import { createComposeStore } from "./state/compose"
 import { findMessage, sameList } from "./state/reducer"
@@ -27,7 +27,7 @@ import { copyPng } from "./ui/image-clipboard"
 import { freeName, openExternal } from "./ui/open"
 import { MediaViewer, viewable, viewerItems } from "./ui/media-viewer"
 import { links, plainText } from "./telegram/text"
-import type { Media, Message, MessageActions } from "./telegram/types"
+import type { BotCommand, Media, Message, MessageActions } from "./telegram/types"
 import { bindingsFor, formatKey, type CommandName } from "./ui/keys"
 import { OverlayHost } from "./ui/overlay-host"
 import { ResizeHandle } from "./ui/resize-handle"
@@ -571,6 +571,42 @@ function App(props: AppProps) {
     if (!ui.hasOverlay()) ui.openOverlay({ placement: "center", title: "Keyboard shortcuts", width: helpWidth(dims().width), render: () => <HelpOverlay keys={props.keys} /> })
   }
 
+  // Only complete the first word of a new message. Esc restores literal input.
+  const [dismissedSlash, setDismissedSlash] = createSignal(false)
+  const slashQuery = () => compose.state.editing === undefined && /^\/[\w@]*$/.test(compose.state.text)
+    ? compose.state.text.toLowerCase() : ""
+  const slashChat = createMemo(() => slashQuery() ? store.view.selectedChatId : undefined)
+  const [bots, setBots] = createSignal<BotCommand[]>([])
+  createEffect(on(slashChat, id => {
+    setDismissedSlash(false)
+    setBots([])
+    if (id === undefined) return
+    let active = true
+    onCleanup(() => { active = false })
+    void actions.botCommands(id).then(commands => { if (active) setBots(commands) })
+  }))
+  const toggleLayout = () => props.prefs.update({ messageLayout: prefs.messageLayout === "bubbles" ? "list" : "bubbles" })
+  const localCommands: MenuItem[] = [
+    { label: "/settings", hint: "Settings", run: openSettings },
+    { label: "/help", hint: "Keyboard shortcuts", run: openHelp },
+    { label: "/find", hint: "Find in chat", run: () => findMessages(false) },
+    { label: "/search", hint: "Search all messages", run: () => findMessages(true) },
+    { label: "/layout", hint: "Toggle bubbles", run: toggleLayout },
+    { label: "/wallpaper", hint: "Choose wallpaper", run: pickWallpaper },
+  ]
+  const slashItems = createMemo((): MenuItem[] => {
+    const query = slashQuery()
+    if (!query || dismissedSlash() || ui.hasOverlay() || searchFocused()) return []
+    const local = localCommands.map(item => ({
+      ...item, run: () => { compose.setText(""); item.run() },
+    }))
+    const remote = bots().map(({ command, description }) => ({
+      label: command, hint: description, run: () => compose.setText(command + " "),
+    }))
+    const matches = [...remote, ...local].filter(item => item.label.toLowerCase().startsWith(query))
+    return matches.sort((a, b) => Number(b.label.toLowerCase() === query) - Number(a.label.toLowerCase() === query))
+  })
+
   // App-wide commands. Chat navigation is off while a dialog is open.
   useBindings(() => {
     const overlay = ui.hasOverlay()
@@ -590,7 +626,8 @@ function App(props: AppProps) {
         else if (!compose.state.text && compose.state.editing === undefined) names.push("message.editLast")
       }
       // Esc: cancel the selection, edit or reply first; then clear a search; then go back.
-      if (chatShown && compose.canCancel()) names.push("message.cancel")
+      if (chatShown && slashItems().length) names.push("composer.dismiss")
+      else if (chatShown && compose.canCancel()) names.push("message.cancel")
       else if (searchQuery()) names.push("search.cancel")
       else if (canGoBack()) names.push("chat.back")
       if (narrow() && !chatOpen() && store.view.selectedChatId !== undefined) names.push("chat.open")
@@ -606,7 +643,8 @@ function App(props: AppProps) {
         { name: "sidebar.toggle", run: toggleSidebar },
         { name: "sidebar.wider", run: () => resizeSidebar(sidebarWidth() + 2) },
         { name: "sidebar.narrower", run: () => resizeSidebar(sidebarWidth() - 2) },
-        { name: "view.layout", run: () => props.prefs.update({ messageLayout: prefs.messageLayout === "bubbles" ? "list" : "bubbles" }) },
+        { name: "view.layout", run: toggleLayout },
+        { name: "composer.dismiss", run: () => setDismissedSlash(true) },
         { name: "view.wallpaper", run: pickWallpaper },
         { name: "chat.back", run: back },
         { name: "search.chat", run: () => findMessages(false) },
@@ -687,6 +725,7 @@ function App(props: AppProps) {
           width={narrow() ? dims().width : dims().width - (prefs.sidebarVisible ? sidebarWidth() + 1 : 0)}
           windowFocused={windowFocused()}
           compose={compose}
+          slashItems={slashItems()}
           onMessageMenu={(m, x, y) => void openMessageMenu(m, { x, y })}
           onBack={narrow() || store.view.topicId ? back : undefined}
           onFind={findMessages}

@@ -1,3 +1,5 @@
+import { useBindings } from "@opentui/keymap/solid"
+import { bindingsFor, type CommandName } from "./keys"
 import type { KeyBinding, TextareaRenderable } from "@opentui/core"
 import { createEffect, createSignal, on, Show } from "solid-js"
 import type { ComposeStore } from "../state/compose"
@@ -23,12 +25,55 @@ const keyBindings: KeyBinding[] = [
   { name: "linefeed", action: "newline" },
 ]
 
+const formats = {
+  "format.bold": "**",
+  "format.italic": "__",
+  "format.strike": "~~",
+  "format.spoiler": "||",
+  "format.code": "`",
+  "format.link": "[",
+} as const
+const formatCommands = Object.keys(formats) as (keyof typeof formats)[]
+
+/** Use OpenTUI's selection replacement so a formatting edit can be undone. */
+function format(area: TextareaRenderable, command: keyof typeof formats) {
+  const selection = area.getSelection()
+  const selected = area.getSelectedText()
+  const link = command === "format.link"
+  const block = command === "format.code" && selected.includes("\n")
+  const left = block ? "```\n" : formats[command]
+  const right = link ? "]()" : block ? "\n```" : left
+  const start = selection?.start ?? area.cursorOffset
+
+  // A second press at the closing delimiter resumes plain text.
+  if (!selection && !link && start >= left.length && area.getTextRange(0, start).includes(left) && area.getTextRange(start, start + right.length) === right) {
+    area.cursorOffset = start + right.length
+    return
+  }
+  if (selection && !link && selected.startsWith(left) && selected.endsWith(right) && selected.length >= left.length + right.length) {
+    area.insertText(selected.slice(left.length, -right.length))
+    return
+  }
+
+  area.insertText(left + selected + right)
+  // The markers are ASCII; leave selected Unicode text in the editor's native cell coordinates.
+  if (!selection) area.cursorOffset = start + left.length
+  else if (link) area.cursorOffset -= 1
+}
+
 /** The message box, with the reply or edit it belongs to shown above it. Always focused (no modes). */
-export function Composer(props: { tg: TelegramState; chatId: ChatId; compose: ComposeStore; focused: boolean; width: number; onSubmit: (text: string) => void }) {
+export function Composer(props: { keys: Record<CommandName, string[]>; tg: TelegramState; chatId: ChatId; compose: ComposeStore; focused: boolean; width: number; onSubmit: (text: string) => void }) {
   const theme = useTheme()
   const state = props.compose.state
   let area: TextareaRenderable | undefined
   const [lines, setLines] = createSignal(1)
+
+  useBindings(() => ({
+    commands: formatCommands.map(name => ({
+      name, run: () => { if (area && !area.isDestroyed) format(area, name) },
+    })),
+    bindings: props.focused ? bindingsFor(props.keys, formatCommands) : [],
+  }))
 
   // The textarea's own virtualLineCount stops at its current height, so count rows here:
   // each line takes ceil(width / box width) rows once wrapped.
@@ -45,7 +90,7 @@ export function Composer(props: { tg: TelegramState; chatId: ChatId; compose: Co
       () => {
         if (!area || area.isDestroyed) return
         area.setText(state.load.text)
-        area.cursorOffset = state.load.text.length
+        area.cursorOffset = area.editBuffer.stringIndexToCellOffset(state.load.text.length)
         measure()
       },
     ),
@@ -91,7 +136,7 @@ export function Composer(props: { tg: TelegramState; chatId: ChatId; compose: Co
             area = el
             if (state.load.text) {
               el.setText(state.load.text)
-              el.cursorOffset = state.load.text.length
+              el.cursorOffset = el.editBuffer.stringIndexToCellOffset(state.load.text.length)
             }
             queueMicrotask(measure)
           }}

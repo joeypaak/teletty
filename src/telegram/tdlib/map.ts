@@ -237,6 +237,14 @@ export function mapReactions(info?: Td.messageInteractionInfo): Reaction[] {
     ? [{ emoji: r.type.emoji, count: r.total_count, chosen: r.is_chosen }] : [])
 }
 
+/** Ephemeral commands need a different send path; never suggest them as ordinary messages. */
+export function mapBotCommands(commands: Td.botCommand[], username?: string) {
+  return commands.filter(c => !c.is_ephemeral).map(c => ({
+    command: "/" + c.command + (username ? "@" + username : ""),
+    description: c.description.replace(/\s+/g, " "),
+  }))
+}
+
 export function mapButtons(markup?: Td.ReplyMarkup): BotButton[][] | undefined {
   if (markup?._ !== "replyMarkupInlineKeyboard") return
   return markup.rows.map(row => row.map(({ text, type }): BotButton => {

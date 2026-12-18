@@ -1,4 +1,4 @@
-import { Menu } from "./menu"
+import { Menu, type MenuItem } from "./menu"
 import type { Renderable, ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import type { ComposeStore } from "../state/compose"
@@ -53,6 +53,7 @@ export interface ChatViewProps {
   width: number
   store: AppStore
   compose: ComposeStore
+  slashItems: MenuItem[]
   prefs: PrefsStore
   wallpapers: Wallpaper[]
   focused: boolean
@@ -206,6 +207,7 @@ export function ChatView(props: ChatViewProps) {
   /** Key hints under the message box, dropping the least important ones when the window is narrow. */
   const hints = () => {
     const k = (c: CommandName) => props.keys[c][0] && formatKey(props.keys[c][0])
+    if (props.slashItems.length) return "↑/↓ choose   Enter select   Esc dismiss"
     const all = [
       "Enter send",
       "Alt+Enter new line",
@@ -219,7 +221,7 @@ export function ChatView(props: ChatViewProps) {
   }
 
   const header = (c?: Chat) => (
-    <box flexShrink={0} height={3} flexDirection="row" alignItems="flex-end" paddingRight={1} gap={1}>
+    <box flexShrink={0} height={4} paddingBottom={1} flexDirection="row" alignItems="flex-end" paddingRight={1} gap={1}>
       <Show
         when={props.onBack}
         fallback={
@@ -311,7 +313,14 @@ export function ChatView(props: ChatViewProps) {
               </box>
               <box flexShrink={0} paddingLeft={1} paddingRight={1} paddingTop={1} flexDirection="column" backgroundColor={theme().bg}>
                 <Show when={!topic()?.closed} fallback={<text fg={theme().muted}>Topic closed</text>}>
-                  <Composer tg={tg} chatId={c().id} compose={compose} focused={props.focused} width={props.width - 2} onSubmit={submit} />
+                  <Show when={props.slashItems.length && compose.state.text} keyed>
+                    <box backgroundColor={theme().surfaceHigh}>
+                      <Menu scope="slash" maxRows={5} onClose={() => {}} items={props.slashItems.map(item => ({
+                        ...item, hint: ellipsize(item.hint ?? "", Math.max(0, props.width - Bun.stringWidth(item.label) - 9)),
+                      }))} />
+                    </box>
+                  </Show>
+                  <Composer keys={props.keys} tg={tg} chatId={c().id} compose={compose} focused={props.focused} width={props.width - 2} onSubmit={submit} />
                 </Show>
                 <box flexDirection="row" justifyContent="flex-end" height={1} paddingRight={1}>
                   <text fg={theme().faint}>{hints()}</text>

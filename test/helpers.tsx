@@ -13,7 +13,7 @@ export type Setup = Awaited<ReturnType<typeof testRender>>
 
 /** Render the whole app on demo data. Timers for toasts are captured, not run. */
 export async function renderApp(
-  opts: { config?: Config; prefs?: Partial<Prefs>; warnings?: string[]; width?: number; height?: number; demo?: DemoOptions; downloadsDir?: string } = {},
+  opts: { kittyKeyboard?: boolean; config?: Config; prefs?: Partial<Prefs>; warnings?: string[]; width?: number; height?: number; demo?: DemoOptions; downloadsDir?: string } = {},
 ) {
   const config = opts.config ?? defaultConfig()
   const saved: Prefs[] = []
@@ -44,7 +44,7 @@ export async function renderApp(
         downloadsDir={opts.downloadsDir ?? "/nonexistent/teletty-test-downloads"}
       />
     ),
-    { width: opts.width ?? 100, height: opts.height ?? 30 },
+    { width: opts.width ?? 100, height: opts.height ?? 30, kittyKeyboard: opts.kittyKeyboard },
   )
   // Logged out: wait for the login screen instead of the chats.
   await setup.waitForFrame((f) => (opts.demo?.loggedOut ? f.includes("Telegram in your terminal") : f.includes("Note to self")))

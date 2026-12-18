@@ -42,11 +42,15 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Find or Ctrl+F / Alt+G | Search messages in this chat / across chats. Click a result or use ↑/↓ and Enter to jump. |
 | Right-click a message or Alt+M on a selection | Pick an emoji, open More… for more reactions, vote, or use a bot button. Click a reaction count to toggle it. |
 | Ctrl+K, or click the search box | Search chats, people and @usernames (↑/↓, Enter; Esc clears) |
-| Settings beside your account, or F2 | Change appearance, sidebar and media preferences |
+| Settings beside your account, Ctrl+, or F2 | Change appearance, sidebar and media preferences |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
 | Alt+L or Settings → Message layout | Switch message layout |
 | Alt+W or Settings → Wallpaper | Choose a wallpaper (bubbles) |
+| Ctrl+B / Ctrl+I (also Alt+I) | Bold / italic |
+| Ctrl+Shift+X / Ctrl+Shift+P | Strikethrough / spoiler |
+| Ctrl+Shift+M / Ctrl+Shift+K | Code (block for multiline selections) / link |
+| / at the start of a message | Choose a local action or bot command |
 | Enter              | Send               |
 | Shift+Enter or Alt+Enter | New line (Shift+Enter needs a kitty-protocol terminal) |
 | ↑ (empty box)      | Edit your last message |
@@ -88,13 +92,25 @@ base = "dark"
 accent = "#ff79c6"
 ```
 
-Click **Settings** next to your account or press **F2**, even with the sidebar hidden. Use ↑/↓ and Enter or click a setting. **← Settings** or Esc returns from a choice. Selecting a wallpaper switches to bubbles. **Restore defaults…** restores the configuration loaded at startup after confirmation.
+Click **Settings** next to your account or press **Ctrl+,** or **F2**, even with the sidebar hidden. Use ↑/↓ and Enter or click a setting. **← Settings** or Esc returns from a choice. Selecting a wallpaper switches to bubbles. **Restore defaults…** restores the configuration loaded at startup after confirmation.
 
 **F2 → Theme** shows color samples for Nord, Everforest (Dark Medium), Dracula, One Dark, GitHub (Dark) and SynthWave '84. Automatic follows your terminal’s light or dark background. Use the lowercase names above for either `theme` or a custom theme’s `base` (except `auto`). Existing custom themes with the same names as these presets take precedence.
 
 Theme, profile pictures, media display, chat list width and visibility, layout, wallpaper and archive row choices are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
 
 ## Writing
+
+Type `/` to filter commands. Use ↑/↓ and Enter or click a result. Local actions are `/settings`, `/help`, `/find`, `/search`, `/layout` and `/wallpaper`. Selecting a bot command inserts it; add any arguments and press Enter to send. Esc dismisses suggestions and keeps the text. Try `/bu` in Workshop → General in the demo.
+
+Formatting shortcuts wrap selected text or insert paired markers. Some terminals need the Kitty keyboard protocol for Ctrl+, Ctrl+I and Ctrl+Shift combinations. Use F2 for Settings and Alt+I for italics if needed.
+
+To highlight a code block, put the language after the opening backticks. OpenTUI includes JavaScript (`js`), TypeScript (`ts`), TSX, Zig and Markdown (`md`). Other blocks display as plain code.
+
+````text
+```ts
+const result = 42
+```
+````
 
 The message box takes Telegram-style markdown: `**bold**`, `__italic__`, `~~strike~~`, `||spoiler||`, `` `code` ``, ``` ```code blocks``` ``` and `[text](https://link)`. Whatever you leave unsent is kept as the chat's draft, synced with your other devices. Copying uses the terminal's clipboard support (OSC 52), so it also works over SSH; tmux needs `set -g set-clipboard on`.
 

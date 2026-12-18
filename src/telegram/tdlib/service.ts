@@ -8,7 +8,7 @@ import { getTdjson } from "prebuilt-tdlib"
 import type { Logger } from "../../log"
 import type { Topic, ChatId, ChatListRef, FormattedText, Message, MessageId, TelegramEvent, TelegramService } from "../types"
 import { toMarkdown } from "../text"
-import { mapDraft, mapActions, mapFile, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
+import { mapBotCommands, mapDraft, mapActions, mapFile, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
 
 export interface TdlibOptions {
   apiId: number
@@ -180,6 +180,27 @@ export class TdlibService implements TelegramService {
       if (isNotFound(e)) return false // 404 = every chat in this list is already loaded
       throw e
     }
+  }
+
+  async botCommands(chatId: ChatId) {
+    const { type } = await this.td.invoke({ _: "getChat", chat_id: chatId })
+    const user = (user_id: number) => this.td.invoke({ _: "getUser", user_id })
+    if (type._ === "chatTypePrivate") {
+      if ((await user(type.user_id)).type._ !== "userTypeBot") return []
+      const info = await this.td.invoke({ _: "getUserFullInfo", user_id: type.user_id })
+      return mapBotCommands(info.bot_info?.commands ?? [])
+    }
+    const info = type._ === "chatTypeBasicGroup"
+      ? await this.td.invoke({ _: "getBasicGroupFullInfo", basic_group_id: type.basic_group_id })
+      : type._ === "chatTypeSupergroup" && !type.is_channel
+        ? await this.td.invoke({ _: "getSupergroupFullInfo", supergroup_id: type.supergroup_id })
+        : undefined
+    const groups = await Promise.all((info?.bot_commands ?? []).map(async bot => {
+      const profile = await user(bot.bot_user_id).catch(() => undefined)
+      const username = profile?.usernames?.active_usernames[0]
+      return username ? mapBotCommands(bot.commands, username) : []
+    }))
+    return groups.flat()
   }
 
   async reactions(m: Message) {

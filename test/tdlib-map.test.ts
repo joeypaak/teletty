@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type * as Td from "tdlib-types"
-import { mapContent, mapFile, mapMessage, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
+import { mapBotCommands, mapContent, mapFile, mapMessage, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
 
 test("auth states", () => {
   expect(translateUpdate({ _: "updateAuthorizationState", authorization_state: { _: "authorizationStateWaitOtherDeviceConfirmation", link: "tg://login?token=x" } })).toEqual([
@@ -181,4 +181,12 @@ test("a shuffled quiz keeps its original option indices and explanation", () => 
     quiz: true, order: [1, 0], explanation: "2 + 2 = 4",
     options: [{ text: "Three", correct: false }, { text: "Four", chosen: true, correct: true }],
   } })
+})
+test("group bot commands include the username and skip ephemeral actions", () => {
+  const commands: Td.botCommand[] = [
+    { _: "botCommand", command: "start", description: "Get started", is_ephemeral: false },
+    { _: "botCommand", command: "private", description: "Private", is_ephemeral: true },
+  ]
+  expect(mapBotCommands(commands, "examplebot")).toEqual([{ command: "/start@examplebot", description: "Get started" }])
+  expect(mapBotCommands(commands)).toEqual([{ command: "/start", description: "Get started" }])
 })

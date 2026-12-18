@@ -6,13 +6,13 @@
 export interface CommandSpec {
   title: string
   /** Section in the help overlay. */
-  group: "General" | "View" | "Chats" | "Messages" | "Viewer"
+  group: "General" | "View" | "Chats" | "Messages" | "Formatting" | "Viewer"
   keys: string[]
 }
 
 export const commandSpecs = {
   "app.quit": { title: "Quit", group: "General", keys: ["ctrl+q", "ctrl+c"] },
-  "app.settings": { title: "Settings", group: "General", keys: ["f2"] },
+  "app.settings": { title: "Settings", group: "General", keys: ["ctrl+,", "f2"] },
   "app.help": { title: "Keyboard shortcuts", group: "General", keys: ["f1"] },
   "overlay.close": { title: "Close dialog", group: "General", keys: ["escape"] },
   "sidebar.toggle": { title: "Show/hide chat list", group: "View", keys: ["alt+s"] },
@@ -41,6 +41,13 @@ export const commandSpecs = {
   "message.forward": { title: "Forward the selected message", group: "Messages", keys: ["alt+f"] },
   "message.copy": { title: "Copy the selected message", group: "Messages", keys: ["alt+c"] },
   "message.open": { title: "View the selected photo or video, or open the file", group: "Messages", keys: ["alt+o"] },
+  "composer.dismiss": { title: "Dismiss slash commands", group: "Messages", keys: ["escape"] },
+  "format.bold": { title: "Bold", group: "Formatting", keys: ["ctrl+b"] },
+  "format.italic": { title: "Italic", group: "Formatting", keys: ["ctrl+i", "alt+i"] },
+  "format.strike": { title: "Strikethrough", group: "Formatting", keys: ["ctrl+shift+x"] },
+  "format.spoiler": { title: "Spoiler", group: "Formatting", keys: ["ctrl+shift+p"] },
+  "format.code": { title: "Code or multiline code block", group: "Formatting", keys: ["ctrl+shift+m"] },
+  "format.link": { title: "Insert link", group: "Formatting", keys: ["ctrl+shift+k"] },
   "viewer.prev": { title: "Previous photo or video", group: "Viewer", keys: ["left"] },
   "viewer.next": { title: "Next photo or video", group: "Viewer", keys: ["right"] },
   "viewer.play": { title: "Play / pause", group: "Viewer", keys: ["space"] },
