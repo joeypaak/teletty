@@ -1,6 +1,6 @@
 import { createContext, createSignal, For, Show, useContext } from "solid-js"
 import type { BotButton, Message, Poll } from "../telegram/types"
-import { ellipsize } from "./format"
+import { ellipsize, reactionGlyph } from "./format"
 import { useTheme } from "./theme"
 import { Menu, type MenuItem } from "./menu"
 
@@ -86,7 +86,7 @@ export function MessageExtras(props: { message: Message; width: number }) {
           <For each={props.message.reactions}>{r => (
             <text bg={r.chosen ? theme().selectedBg : theme().surfaceHigh} fg={r.chosen ? theme().selectedText : theme().accent}
               onMouseDown={e => { if (e.button === 0) { e.stopPropagation(); actions.react(props.message, r.emoji) } }}>
-              {` ${r.emoji} ${r.count} `}
+              {` ${reactionGlyph(r.emoji)} ${r.count} `}
             </text>
           )}</For>
         </box>
@@ -99,9 +99,9 @@ export function QuickReactions(props: { emojis: string[]; choose: (emoji: string
   const theme = useTheme()
   return (
     <Show when={props.emojis.length}>
-      <box flexDirection="row" gap={1} paddingLeft={2} marginBottom={1}>
+      <box flexDirection="row" gap={1} paddingLeft={2} marginBottom={1} flexWrap="wrap">
         <For each={props.emojis.slice(0,5)}>{emoji => (
-          <text width={Bun.stringWidth(emoji)} onMouseDown={e => { if (e.button === 0) props.choose(emoji) }}>{emoji}</text>
+          <text minWidth={2} flexShrink={0} wrapMode="none" onMouseDown={e => { if (e.button === 0) props.choose(emoji) }}>{reactionGlyph(emoji)}</text>
         )}</For>
         <text fg={theme().accent} onMouseDown={e => { if (e.button === 0) props.more() }}>More…</text>
       </box>

@@ -1,3 +1,4 @@
+import { ReactionPicker } from "./ui/reaction-picker"
 import { canVote, InteractionContext, PollChoices, QuickReactions, type Interactions } from "./ui/interactions"
 import { MessageSearch } from "./ui/message-search"
 import { homedir } from "node:os"
@@ -349,11 +350,16 @@ function App(props: AppProps) {
 
   const pickReaction = (m: Message, emojis: string[]) => {
     let close = () => {}
-    const rows = emojis.map(emoji => ({
-      label: emoji + (m.reactions?.some(r => r.chosen && r.emoji === emoji) ? "  ✓" : ""),
-      run: () => void actions.react(m, emoji),
-    }))
-    close = ui.openOverlay({ placement: "center", title: "Reactions", width: 28, render: () => <Menu items={rows} onClose={() => close()} /> })
+    close = ui.openOverlay({
+      placement: "center", title: "Reactions", width: 45,
+      render: () => (
+        <ReactionPicker
+          emojis={emojis}
+          chosen={m.reactions?.filter(r => r.chosen).map(r => r.emoji) ?? []}
+          choose={emoji => { close(); void actions.react(m, emoji) }}
+        />
+      ),
+    })
   }
   const messageItems = (m: Message, can: MessageActions | undefined): MenuItem[] => {
     const t = textOf(m)

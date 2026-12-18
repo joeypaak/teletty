@@ -1,11 +1,15 @@
+import { reactionGlyph } from "../src/ui/format"
 import { afterEach, expect, test } from "bun:test"
 import { locate, renderApp, type Setup } from "./helpers"
 
 let s: Setup
 afterEach(async () => { await s?.dispose() })
 async function click(text: string, button: 0 | 2 = 0) {
-  const { x,y } = locate(s.captureCharFrame(), text)
-  await s.mockMouse.click(x,y,button)
+  const frame = s.captureCharFrame()
+  const { x, y } = locate(frame, text)
+  // locate returns a UTF-16 index. Joined emoji before the target occupy fewer cells.
+  const column = Bun.stringWidth(frame.split("\n")[y]!.slice(0, x))
+  await s.mockMouse.click(column, y, button)
 }
 async function workshop() {
   const app = await renderApp({ width: 110, height: 36 })
@@ -63,8 +67,8 @@ test("reaction chips toggle and More opens the full picker", async () => {
   await click("Welcome to the workshop!", 2)
   await s.waitForFrame(f => f.includes("More…"))
   await click("More…")
-  await s.waitForFrame(f => f.includes("Reactions"))
-  s.mockInput.pressArrow("down")
+  await s.waitForFrame(f => f.includes("Reactions") && f.includes("Thumbs up"))
+  s.mockInput.pressArrow("right")
   s.mockInput.pressEnter()
   await s.waitForFrame(f => f.includes("❤️ 1"))
 })
@@ -116,4 +120,50 @@ test("poll actions are available from the keyboard in bubbles", async () => {
   s.mockInput.pressArrow("down")
   s.mockInput.pressEnter()
   await s.waitForFrame(f => f.includes("4 voters") && f.includes("75%"))
+})
+
+test("reaction presentation preserves existing selectors, skin tones and joined emoji", () => {
+  expect(["❤", "❤️", "🕊", "✍", "✍🏽", "❤‍🔥", "🤷‍♂", "😶‍🌫", "👍"].map(reactionGlyph))
+    .toEqual(["❤️", "❤️", "🕊️", "✍️", "✍🏽", "❤️‍🔥", "🤷‍♂️", "😶‍🌫️", "👍"])
+})
+
+test("the quick row, full picker and counts show emoji while taps use Telegram's original value", async () => {
+  const app = await workshop()
+  app.demo.reactions = async () => ["❤", "🕊", "✍", "❤‍🔥", "🤷‍♂"]
+  await click("Welcome to the workshop!", 2)
+  await s.waitForFrame(f => f.split("\n").some(line => ["❤️", "🕊️", "✍️", "❤️‍🔥", "🤷‍♂️", "More…"].every(g => line.includes(g))))
+  await click("More…")
+  await s.waitForFrame(f => f.includes("Reactions") && f.includes("❤️‍🔥"))
+  await click("❤️‍🔥")
+  await s.waitForFrame(f => f.includes("❤️‍🔥 1"))
+  expect(app.store.actions.activeMessages()[0]?.reactions?.at(-1)?.emoji).toBe("❤‍🔥")
+})
+test("reaction grid keeps the column across a partial row and marks chosen reactions", async () => {
+  await workshop()
+  await click("👍 2")
+  await s.waitForFrame(f => f.includes("👍 3"))
+  await click("Welcome to the workshop!", 2)
+  await s.waitForFrame(f => f.includes("More…"))
+  await click("More…")
+  await s.waitForFrame(f => f.includes("👍✓") && f.includes("Remove"))
+  s.mockInput.pressArrow("down")
+  await s.waitForFrame(f => f.includes("Hundred points"))
+  s.mockInput.pressArrow("down")
+  await s.waitForFrame(f => f.includes("Thumbs up"))
+  s.mockInput.pressEnter()
+  await s.waitForFrame(f => f.includes("👍 2") && !f.includes("Reactions"))
+})
+
+test("reaction grid reflows and scrolls to the focused row in a small terminal", async () => {
+  await workshop()
+  await click("Welcome to the workshop!", 2)
+  await s.waitForFrame(f => f.includes("More…"))
+  await click("More…")
+  await s.waitForFrame(f => f.includes("Thumbs up"))
+  s.resize(29, 12)
+  await s.waitForFrame(f => f.includes("Thumbs up") && !f.includes("💯"))
+  s.mockInput.pressArrow("down")
+  await s.waitForFrame(f => f.includes("Eyes"))
+  s.mockInput.pressArrow("down")
+  await s.waitForFrame(f => f.includes("💯") && f.includes("Hundred"))
 })

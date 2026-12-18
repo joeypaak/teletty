@@ -33,6 +33,14 @@ export function chatSubtitle(chat: Chat): string {
 }
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
 
+/**
+ * Telegram can omit VS16 on text-default symbols, including parts of joined
+ * emoji. Request emoji presentation only for display; keep the wire value for taps.
+ */
+export function reactionGlyph(emoji: string): string {
+  return emoji.replace(/(?:⚡|(?!\p{Emoji_Presentation}|\p{Emoji_Component})\p{Emoji})(?!\uFE0F|\p{Emoji_Modifier})/gu, "$&\uFE0F")
+}
+
 /** Cut `s` to at most `width` terminal cells, ending with "…" when shortened. Emoji-aware. */
 export function ellipsize(s: string, width: number): string {
   if (width <= 0) return ""
