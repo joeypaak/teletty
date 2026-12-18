@@ -43,6 +43,17 @@ const TARGETS: Record<ReleaseTarget, TargetSpec> = {
   },
 }
 
+const ALL_OPENTUI_NATIVE_PKGS = [
+  "@opentui/core-darwin-arm64",
+  "@opentui/core-darwin-x64",
+  "@opentui/core-linux-x64",
+  "@opentui/core-linux-arm64",
+  "@opentui/core-linux-x64-musl",
+  "@opentui/core-linux-arm64-musl",
+  "@opentui/core-win32-x64",
+  "@opentui/core-win32-arm64",
+]
+
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 function readDefine(allowMissingKeys: boolean): Record<string, string> {
@@ -162,16 +173,22 @@ async function buildRelease(allowMissingKeys: boolean, targetArg: string | undef
   mkdirSync(stageDir, { recursive: true })
 
   const binPath = join(stageDir, "teletty")
+  const define = readDefine(allowMissingKeys)
+  if (target.startsWith("linux-")) {
+    define["process.env.OPENTUI_LIBC"] = JSON.stringify("glibc")
+  }
+  const external = ALL_OPENTUI_NATIVE_PKGS.filter((pkg) => pkg !== `@opentui/core-${target}`)
   const res = await Bun.build({
     entrypoints: [join(rootDir, "src/index.tsx")],
     plugins: [solidPlugin, tdlPrebuildPlugin(addonPath)],
+    external,
     compile: {
       outfile: binPath,
       autoloadBunfig: false,
       autoloadDotenv: false,
       autoloadTsconfig: false,
     },
-    define: readDefine(allowMissingKeys),
+    define,
   })
   assertSuccess(res, `release build (${target})`)
   chmodSync(binPath, 0o755)
