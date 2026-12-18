@@ -83,7 +83,7 @@ export function ChatView(props: ChatViewProps) {
   }
 
   const header = (c?: Chat) => (
-    <box flexShrink={0} height={4} flexDirection="row" alignItems="center" paddingLeft={1} paddingRight={2} gap={1}>
+    <box flexShrink={0} height={3} flexDirection="row" alignItems="flex-end" paddingRight={1} gap={1}>
       <HeaderButton label={prefs.sidebarVisible ? "◧" : "☰"} active={prefs.sidebarVisible} onClick={props.onToggleSidebar} />
       <Show when={c}>
         {(c: () => Chat) => (
@@ -138,17 +138,17 @@ export function ChatView(props: ChatViewProps) {
                 zIndex={1}
                 stickyScroll
                 stickyStart="bottom"
-                paddingLeft={2}
-                paddingRight={2}
+                paddingLeft={1}
+                paddingRight={1}
                 scrollbarOptions={{ visible: false }}
-                contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
+                contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: 0 }}
               >
                 <Show when={bubbles()} fallback={<MessageList tg={tg} messages={messages()} />}>
-                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={props.width - 4} />
+                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={props.width - 2} />
                 </Show>
               </scrollbox>
             </box>
-            <box flexShrink={0} paddingLeft={2} paddingRight={2} paddingTop={1} flexDirection="column" backgroundColor={theme().bg}>
+            <box flexShrink={0} paddingLeft={1} paddingRight={1} paddingTop={1} flexDirection="column" backgroundColor={theme().bg}>
               <Composer store={props.store} focused={props.focused} />
               <box flexDirection="row" justifyContent="flex-end" height={1} paddingRight={1}>
                 <text fg={theme().faint}>{hints()}</text>

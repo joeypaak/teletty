@@ -14,10 +14,8 @@ export function Composer(props: { store: AppStore; focused: boolean }) {
       customBorderChars={barBorder}
       borderColor={props.focused ? theme().accent : theme().divider}
       backgroundColor={theme().input}
-      paddingLeft={2}
-      paddingRight={2}
-      paddingTop={1}
-      paddingBottom={1}
+      paddingLeft={1}
+      paddingRight={1}
       flexShrink={0}
     >
       <input

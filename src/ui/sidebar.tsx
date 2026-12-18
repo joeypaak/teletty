@@ -23,7 +23,7 @@ export function Sidebar(props: { store: AppStore; width: number; account?: strin
 
   return (
     <box width={props.width} flexShrink={0} height="100%" backgroundColor={theme().surface} flexDirection="column">
-      <box flexShrink={0} height={2} paddingLeft={2} paddingRight={2} paddingTop={1}>
+      <box flexShrink={0} height={3} paddingLeft={1} paddingRight={1} paddingTop={1}>
         <text fg={theme().text}>
           <b>teletty</b>
         </text>
@@ -33,8 +33,8 @@ export function Sidebar(props: { store: AppStore; width: number; account?: strin
         <For each={chats()}>
           {(chat) => {
             const selected = () => chat.id === view.selectedChatId
-            // Row = padding (2 left, 2 right) + avatar and gap; the rest is shared by text and the right-hand item.
-            const inner = () => props.width - 4 - (hasAvatar() ? AVATAR.width + 1 : 0)
+            // Row = padding (1 left, 1 right) + avatar and gap; the rest is shared by text and the right-hand item.
+            const inner = () => props.width - 2 - (hasAvatar() ? AVATAR.width + 1 : 0)
             const time = () => (chat.lastMessage ? listTime(chat.lastMessage.date) : "")
             const badge = () => (chat.unreadCount > 0 ? ` ${chat.unreadCount} ` : "")
             const title = () => ellipsize(chat.kind === "secret" ? `🔒 ${chat.title}` : chat.title, inner() - (time() ? time().length + 1 : 0))
@@ -43,10 +43,8 @@ export function Sidebar(props: { store: AppStore; width: number; account?: strin
               <box
                 flexDirection="row"
                 gap={1}
-                paddingLeft={2}
-                paddingRight={2}
-                paddingTop={1}
-                paddingBottom={1}
+                paddingLeft={1}
+                paddingRight={1}
                 backgroundColor={selected() ? theme().selectedBg : undefined}
                 onMouseDown={() => void actions.selectChat(chat.id)}
               >
@@ -79,10 +77,10 @@ export function Sidebar(props: { store: AppStore; width: number; account?: strin
         </For>
       </scrollbox>
 
-      <box flexShrink={0} flexDirection="row" paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} gap={1}>
+      <box flexShrink={0} flexDirection="row" height={1} paddingLeft={1} paddingRight={1} gap={1}>
         <text fg={tg.connection === "ready" ? theme().success : theme().warning}>●</text>
         <text fg={theme().muted} flexGrow={1} wrapMode="none">
-          {ellipsize(tg.connection === "ready" ? (props.account ?? connectionLabel.ready) : connectionLabel[tg.connection], props.width - 6)}
+          {ellipsize(tg.connection === "ready" ? (props.account ?? connectionLabel.ready) : connectionLabel[tg.connection], props.width - 4)}
         </text>
       </box>
     </box>
