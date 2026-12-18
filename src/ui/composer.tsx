@@ -16,6 +16,8 @@ export function Composer(props: { store: AppStore; focused: boolean }) {
       backgroundColor={theme().input}
       paddingLeft={1}
       paddingRight={1}
+      paddingTop={1}
+      paddingBottom={1}
       flexShrink={0}
     >
       <input
