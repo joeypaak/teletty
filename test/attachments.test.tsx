@@ -13,6 +13,24 @@ afterEach(async () => {
   setup = undefined
 })
 
+/**
+ * OpenTUI's `waitForFrame` stops as soon as the renderer goes idle, which races with async
+ * file inspection (`Bun.Image.metadata()` / clipboard reads) on slower CI runners.
+ */
+async function waitForAsyncFrame(s: Setup, pred: (frame: string) => boolean, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs
+  let frame = s.captureCharFrame()
+  while (!pred(frame)) {
+    if (Date.now() >= deadline) {
+      throw new Error(`Timed out waiting for async frame after ${timeoutMs}ms:\n${frame}`)
+    }
+    await Bun.sleep(10)
+    await s.flush()
+    frame = s.captureCharFrame()
+  }
+  return frame
+}
+
 test("attachment helpers clean paths, detect kinds, and validate files", async () => {
   expect(cleanFilePath("'~/Pictures/my photo.png'")).toBe(join(homedir(), "Pictures/my photo.png"))
   expect(cleanFilePath("/tmp/hello\\ world.mp4")).toBe("/tmp/hello world.mp4")
@@ -55,7 +73,7 @@ test("Attach picker stages a photo, toggles file/spoiler, and sends with a capti
   // Click sunset.jpg to stage it.
   const row = locate(setup.captureCharFrame(), "sunset.jpg")
   await setup.mockMouse.click(row.x + 1, row.y)
-  await setup.waitForFrame((f) => !f.includes("Attach file") && f.includes("Add a caption…"))
+  await waitForAsyncFrame(setup, (f) => !f.includes("Attach file") && f.includes("Add a caption…"))
   expect(setup.captureCharFrame()).toContain("[as file]")
   expect(setup.captureCharFrame()).toContain("[spoiler]")
 
@@ -88,7 +106,7 @@ test("toggling [as file] sends an image as a document even with no caption", asy
   await setup.waitForFrame((f) => f.includes("Attach file") && f.includes("raw.jpg"))
   const row = locate(setup.captureCharFrame(), "raw.jpg")
   await setup.mockMouse.click(row.x + 1, row.y)
-  await setup.waitForFrame((f) => f.includes("[as file]"))
+  await waitForAsyncFrame(setup, (f) => f.includes("[as file]"))
 
   const toggle = locate(setup.captureCharFrame(), "[as file]")
   await setup.mockMouse.click(toggle.x + 1, toggle.y)
@@ -120,7 +138,7 @@ test("staging multiple photos sends them as a grouped album and pasting a path w
   await setup.waitForFrame((f) => f.includes("one.jpg"))
   const first = locate(setup.captureCharFrame(), "one.jpg")
   await setup.mockMouse.click(first.x + 1, first.y)
-  await setup.waitForFrame((f) => f.includes("+ Add another"))
+  await waitForAsyncFrame(setup, (f) => f.includes("+ Add another"))
 
   // Attach second photo by pasting a quoted path.
   const more = locate(setup.captureCharFrame(), "+ Add another")
@@ -128,7 +146,7 @@ test("staging multiple photos sends them as a grouped album and pasting a path w
   await setup.waitForFrame((f) => f.includes("Attach file"))
   await setup.mockInput.typeText(`"${join(dir, "sub", "two.jpg")}"`)
   setup.mockInput.pressEnter()
-  await setup.waitForFrame((f) => f.includes("2/10"))
+  await waitForAsyncFrame(setup, (f) => f.includes("2/10"))
 
   setup.mockInput.pressEnter()
   await setup.waitForFrame((f) => f.includes("Write a message…"))
@@ -150,10 +168,7 @@ test("Alt+V pastes a clipboard image and warns when the clipboard has no image",
 
   next = png
   setup.mockInput.pressKey("v", { meta: true })
-  for (let i = 0; i < 40 && !setup.captureCharFrame().includes("teletty-paste-"); i++) {
-    await Bun.sleep(10)
-    await setup.flush()
-  }
+  await waitForAsyncFrame(setup, (f) => f.includes("teletty-paste-"))
   expect(setup.captureCharFrame()).toContain("Add a caption…")
   expect(setup.captureCharFrame()).toContain("teletty-paste-")
 
@@ -188,6 +203,6 @@ test("Attach picker scrolls long directories with keyboard and mouse wheel", asy
   for (let i = 0; i < 5; i++) setup.mockInput.pressArrow("down")
   await setup.flush()
   setup.mockInput.pressEnter()
-  await setup.waitForFrame((f) => !f.includes("Attach file") && f.includes("Add a caption…"))
+  await waitForAsyncFrame(setup, (f) => !f.includes("Attach file") && f.includes("Add a caption…"))
   expect(setup.captureCharFrame()).toContain("file-25.txt")
 })
