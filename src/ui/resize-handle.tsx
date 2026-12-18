@@ -1,5 +1,6 @@
 import { useRenderer } from "@opentui/solid"
 import { createSignal } from "solid-js"
+import { thinLine } from "./borders"
 import { useTheme } from "./theme"
 
 /**
@@ -17,8 +18,11 @@ export function ResizeHandle(props: { onResize: (x: number) => void; onDone: () 
       width={1}
       height="100%"
       flexShrink={0}
-      // Invisible until hovered (or dragged), so it doesn't draw a line through the layout.
-      backgroundColor={active() || hover() ? theme().accent : undefined}
+      // Invisible until hovered; then a thin dim line, a little brighter while dragging.
+      // (Toggling `border` itself changes the box's width, so the line is always there, just bg-colored when idle.)
+      border={["left"]}
+      customBorderChars={thinLine}
+      borderColor={active() ? theme().muted : hover() ? theme().faint : theme().bg}
       onMouseOver={() => {
         setHover(true)
         renderer.setMousePointer("col-resize")
