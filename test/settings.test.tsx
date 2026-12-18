@@ -1,3 +1,5 @@
+import { parseColor } from "@opentui/core"
+import { builtinThemes } from "../src/ui/theme"
 import { afterEach, expect, test } from "bun:test"
 import { defaultConfig } from "../src/config/config"
 import { mergePrefs, prefsFromConfig } from "../src/state/prefs"
@@ -109,4 +111,20 @@ test("custom themes recolor the open settings dialog immediately", async () => {
   const at = locate(s.captureCharFrame(), "Settings", 23)
   const title = s.captureSpans().lines[at.y]!.spans.find(span => span.text.includes("Settings"))
   expect(title?.bg.toInts()).toEqual([18, 52, 86, 255])
+})
+test("the theme picker shows palette samples and applies each preset without closing settings", async () => {
+  const app = await renderApp()
+  s = app.setup
+  await click("Settings")
+  for (const [label, name] of [["Nord", "nord"], ["Everforest", "everforest"], ["Dracula", "dracula"], ["One Dark", "one-dark"], ["GitHub", "github"]] as const) {
+    await click("Theme")
+    const row = locate(s.captureCharFrame(), label)
+    expect(s.captureCharFrame().split("\n")[row.y]).toContain("██████████")
+    await click(label)
+    expect(app.saved.at(-1)?.theme).toBe(name)
+    expect(s.captureCharFrame()).toContain(`${label} ›`)
+    const title = locate(s.captureCharFrame(), "Settings", 23)
+    const span = s.captureSpans().lines[title.y]!.spans.find(part => part.text.includes("Settings"))
+    expect(span?.bg.toInts()).toEqual(parseColor(builtinThemes[name].surfaceHigh).toInts())
+  }
 })

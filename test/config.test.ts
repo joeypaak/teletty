@@ -64,3 +64,18 @@ test("missing theme falls back with a warning", () => {
   expect(theme).toBe(builtinThemes.light)
   expect(warning).toContain("ghost")
 })
+test("the five color schemes work as presets and custom theme bases", () => {
+  for (const name of ["nord", "everforest", "dracula", "one-dark", "github"] as const) {
+    const { config, warnings } = parseConfig({ theme: name, themes: { mine: { base: name, accent: "#123456" } } })
+    expect(warnings).toEqual([])
+    expect(resolveTheme(config, "light").theme).toBe(builtinThemes[name])
+    expect(resolveTheme({ ...config, theme: "mine" }, null).theme).toEqual({
+      ...builtinThemes[name], name: "mine", accent: "#123456",
+    })
+  }
+})
+
+test("an existing custom nord palette takes precedence over the new preset", () => {
+  const { config } = parseConfig({ theme: "nord", themes: { nord: { base: "light", accent: "#abcdef" } } })
+  expect(resolveTheme(config, null).theme).toMatchObject({ bg: builtinThemes.light.bg, accent: "#abcdef" })
+})

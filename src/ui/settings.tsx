@@ -1,10 +1,10 @@
 import { useTerminalDimensions } from "@opentui/solid"
-import type { Config } from "../config/config"
+import { themeNames, isBuiltinTheme, type Config } from "../config/config"
 import { prefsFromConfig, type PrefsStore } from "../state/prefs"
 import type { UiStore } from "../state/ui"
 import { ellipsize } from "./format"
 import { Menu, type MenuItem } from "./menu"
-import { useTheme } from "./theme"
+import { resolveTheme, useTheme } from "./theme"
 import type { Wallpaper } from "./wallpapers"
 
 export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore; wallpapers: Wallpaper[] }) {
@@ -33,20 +33,27 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
 
   function setting<T extends string>(
     title: string, current: T, values: readonly T[], apply: (value: T) => void,
+    format = label, swatches?: (value: T) => MenuItem["swatches"],
   ): MenuItem {
     return {
       label: title,
-      hint: ellipsize(label(current), Math.max(5, Math.min(22, dims().width - 32))) + " ›",
+      hint: ellipsize(format(current), Math.max(5, Math.min(22, dims().width - 32))) + " ›",
       run: () => choose(title, values.map(value => ({
-        label: label(value), hint: value === current ? "✓" : "", run: () => apply(value),
+        label: format(value), swatches: swatches?.(value), hint: value === current ? "✓" : "", run: () => apply(value),
       })), Math.max(0, values.indexOf(current))),
     }
   }
 
-  const themes = [...new Set(["auto", "dark", "light", ...Object.keys(config.themes)])]
+  const themes = [...new Set(["auto", ...Object.keys(themeNames), ...Object.keys(config.themes)])]
+  const themeLabel = (name: string) => isBuiltinTheme(name) ? themeNames[name] : label(name)
+  const palette = (name: string) => {
+    if (name === "auto") return
+    const { theme: t } = resolveTheme({ theme: name, themes: config.themes }, null)
+    return [t.bg, t.text, t.accent, t.code, t.success]
+  }
   const wallpapers = [...new Set(["none", ...props.wallpapers.map(w => w.name)])]
   const items = (): MenuItem[] => [
-    setting("Theme", prefs.theme ?? config.theme, themes, theme => update({ theme })),
+    setting("Theme", prefs.theme ?? config.theme, themes, theme => update({ theme }), themeLabel, palette),
     setting("Message layout", prefs.messageLayout, ["list", "bubbles"], messageLayout => update({ messageLayout })),
     setting("Wallpaper", prefs.wallpaper, wallpapers, wallpaper =>
       update(wallpaper === "none" ? { wallpaper } : { wallpaper, messageLayout: "bubbles" })),

@@ -1,5 +1,5 @@
 import { useTerminalDimensions } from "@opentui/solid"
-import type { ScrollBoxRenderable } from "@opentui/core"
+import type { ColorInput, ScrollBoxRenderable } from "@opentui/core"
 import { useBindings } from "@opentui/keymap/solid"
 import { createSignal, For, onMount, Show } from "solid-js"
 import { useTheme } from "./theme"
@@ -11,6 +11,7 @@ export interface MenuItem {
   danger?: boolean
   /** Shortcut shown on the right. */
   hint?: string
+  swatches?: ColorInput[]
 }
 
 /**
@@ -74,7 +75,12 @@ export function Menu(props: { items: MenuItem[]; onClose: () => void; width?: nu
             <text fg={active() === i() ? theme().selectedText : item.danger ? theme().error : theme().text} flexGrow={1} wrapMode="none">
               {item.label}
             </text>
-            <text fg={active() === i() ? theme().selectedMuted : theme().faint} flexShrink={0}>
+            <Show when={dims().width >= 40 && item.swatches}>
+              <box flexDirection="row" flexShrink={0}>
+                <For each={item.swatches}>{color => <text fg={color}>██</text>}</For>
+              </box>
+            </Show>
+            <text fg={active() === i() ? theme().selectedMuted : theme().faint} minWidth={item.swatches ? 1 : 0} flexShrink={0}>
               {item.hint ?? ""}
             </text>
           </box>

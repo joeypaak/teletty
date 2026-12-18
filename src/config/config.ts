@@ -8,9 +8,16 @@ export type ImageMode = "inline" | "cards"
 export type MessageLayout = "list" | "bubbles"
 export type AvatarMode = "auto" | "photos" | "initials" | "off"
 
+export const themeNames = {
+  dark: "Dark", light: "Light", nord: "Nord", everforest: "Everforest",
+  dracula: "Dracula", "one-dark": "One Dark", github: "GitHub",
+} as const
+export type BuiltinTheme = keyof typeof themeNames
+export const isBuiltinTheme = (name: unknown): name is BuiltinTheme => typeof name === "string" && Object.hasOwn(themeNames, name)
+
 export interface ThemeOverride {
   /** Built-in theme to start from. */
-  base: "dark" | "light"
+  base: BuiltinTheme
   colors: Record<string, string>
 }
 
@@ -88,8 +95,8 @@ export function parseConfig(doc: unknown): LoadedConfig {
       warn(`themes.${name}`, "must be a table")
       continue
     }
-    const base = t.base === "light" ? "light" : "dark"
-    if (t.base !== undefined && t.base !== "dark" && t.base !== "light") warn(`themes.${name}.base`, "must be dark or light")
+    const base = isBuiltinTheme(t.base) ? t.base : "dark"
+    if (t.base !== undefined && !isBuiltinTheme(t.base)) warn(`themes.${name}.base`, "must name a built-in theme")
     const colors: Record<string, string> = {}
     for (const [k, v] of Object.entries(t)) {
       if (k === "base") continue

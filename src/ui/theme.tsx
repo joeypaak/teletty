@@ -1,7 +1,7 @@
 import { CliRenderEvents, RGBA, type ColorInput, type ThemeMode } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
 import { createContext, createMemo, createSignal, onCleanup, useContext, type Accessor, type JSX } from "solid-js"
-import type { Config } from "../config/config"
+import { isBuiltinTheme, type BuiltinTheme, type Config } from "../config/config"
 
 /**
  * Named color tokens. Components only ever use these, never raw colors.
@@ -61,7 +61,34 @@ export interface Theme {
 
 export type ThemeToken = Exclude<keyof Theme, "name">
 
-export const builtinThemes: Record<"dark" | "light", Theme> = {
+// Use the original palette accents with quieter selection and bubble backgrounds
+// so links, code and timestamps stay readable on both sides of a conversation.
+type Palette = Pick<Theme, "bg" | "surface" | "surfaceHigh" | "input" | "divider" | "text" | "muted" | "faint"
+  | "accent" | "selectedBg" | "bubbleOut" | "wallpaper" | "link" | "code" | "success" | "warning" | "error">
+
+function scheme(name: BuiltinTheme, p: Palette): Theme {
+  return {
+    ...p, name,
+    backdrop: RGBA.fromInts(0, 0, 0, 150),
+    selectedText: p.text,
+    selectedMuted: p.text,
+    outgoing: p.accent,
+    incoming: p.faint,
+    unreadBadge: p.accent,
+    unreadBadgeText: p.bg,
+    bubbleIn: p.surface,
+    chatBackdrop: p.bg,
+    button: p.muted,
+    buttonHover: p.surfaceHigh,
+    codeBg: p.bg,
+    spoiler: p.faint,
+    qrDark: "#000000",
+    qrLight: "#FFFFFF",
+    info: p.link,
+  }
+}
+
+export const builtinThemes: Record<BuiltinTheme, Theme> = {
   dark: {
     name: "dark",
     bg: "#0E1621",
@@ -134,6 +161,36 @@ export const builtinThemes: Record<"dark" | "light", Theme> = {
     warning: "#B7791F",
     error: "#D93F3F",
   },
+  nord: scheme("nord", {
+    bg: "#2E3440", surface: "#3B4252", surfaceHigh: "#404859", input: "#353C4B", divider: "#4C566A",
+    text: "#ECEFF4", muted: "#C1CCDC", faint: "#98A6BD", accent: "#88C0D0",
+    selectedBg: "#455E7A", bubbleOut: "#32495E", wallpaper: "#404A5B",
+    link: "#8FBCDF", code: "#EBCB8B", success: "#A3BE8C", warning: "#EBCB8B", error: "#E58A94",
+  }),
+  everforest: scheme("everforest", {
+    bg: "#2D353B", surface: "#343F44", surfaceHigh: "#3D484D", input: "#272E33", divider: "#4F585E",
+    text: "#D3C6AA", muted: "#B5BDA8", faint: "#9DA9A0", accent: "#A7C080",
+    selectedBg: "#43564B", bubbleOut: "#3C4841", wallpaper: "#3E4849",
+    link: "#83C092", code: "#DBBC7F", success: "#A7C080", warning: "#E69875", error: "#E67E80",
+  }),
+  dracula: scheme("dracula", {
+    bg: "#282A36", surface: "#303341", surfaceHigh: "#383B4C", input: "#21222C", divider: "#44475A",
+    text: "#F8F8F2", muted: "#B9BEDB", faint: "#949DC4", accent: "#BD93F9",
+    selectedBg: "#50436C", bubbleOut: "#413755", wallpaper: "#3B3D50",
+    link: "#8BE9FD", code: "#FF79C6", success: "#50FA7B", warning: "#FFB86C", error: "#FF5555",
+  }),
+  "one-dark": scheme("one-dark", {
+    bg: "#282C34", surface: "#21252B", surfaceHigh: "#323842", input: "#1B1D23", divider: "#3E4451",
+    text: "#ABB2BF", muted: "#A0A9BA", faint: "#8993A5", accent: "#61AFEF",
+    selectedBg: "#2C4059", bubbleOut: "#293D4F", wallpaper: "#393F4B",
+    link: "#56B6C2", code: "#E5C07B", success: "#98C379", warning: "#D19A66", error: "#E06C75",
+  }),
+  github: scheme("github", {
+    bg: "#0D1117", surface: "#161B22", surfaceHigh: "#21262D", input: "#010409", divider: "#30363D",
+    text: "#E6EDF3", muted: "#A5B0BC", faint: "#8B949E", accent: "#58A6FF",
+    selectedBg: "#1F416B", bubbleOut: "#122D4A", wallpaper: "#1E2732",
+    link: "#79C0FF", code: "#D2A8FF", success: "#3FB950", warning: "#D29922", error: "#F85149",
+  }),
 }
 
 /** Telegram's per-peer accent colors, used for avatar initials and sender names. Same in every theme. */
@@ -147,7 +204,9 @@ const tokens = Object.keys(builtinThemes.dark).filter((k) => k !== "name") as Th
 export function resolveTheme(config: Pick<Config, "theme" | "themes">, mode: ThemeMode | null): { theme: Theme; warning?: string } {
   const name = config.theme === "auto" ? (mode ?? "dark") : config.theme
   if (name === "dark" || name === "light") return { theme: builtinThemes[name] }
-  const custom = config.themes[name]
+  // Preserve existing custom themes that happen to share a new preset's name.
+  const custom = Object.hasOwn(config.themes, name) ? config.themes[name] : undefined
+  if (!custom && isBuiltinTheme(name)) return { theme: builtinThemes[name] }
   if (!custom) return { theme: builtinThemes[mode ?? "dark"], warning: `config: theme "${name}" doesn't exist; using the default` }
   const unknown = Object.keys(custom.colors).filter((k) => !tokens.includes(k as ThemeToken))
   const theme: Theme = { ...builtinThemes[custom.base], ...custom.colors, name }
