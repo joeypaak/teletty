@@ -32,7 +32,7 @@ export function fitCells(w: number | undefined, h: number | undefined, cols: num
 
 const SEEK = 5
 
-const viewerCommands = ["viewer.prev", "viewer.next", "viewer.play", "viewer.back", "viewer.forward", "viewer.mute", "viewer.external", "viewer.save"] as const satisfies readonly CommandName[]
+const viewerCommands = ["viewer.prev", "viewer.next", "viewer.play", "viewer.back", "viewer.forward", "viewer.mute", "viewer.external", "viewer.save", "viewer.show"] as const satisfies readonly CommandName[]
 
 export interface MediaViewerProps {
   store: AppStore
@@ -45,6 +45,8 @@ export interface MediaViewerProps {
   keys: Record<CommandName, string[]>
   onExternal: (item: ViewerItem) => void
   onSave: (item: ViewerItem) => void
+  /** Close the viewer and point at the item's message in the chat. */
+  onShow: (item: ViewerItem) => void
   onClose: () => void
 }
 
@@ -56,10 +58,10 @@ export interface MediaViewerProps {
 export function MediaViewer(props: MediaViewerProps) {
   const theme = useTheme()
   const { tg, actions } = props.store
-  // Track the current item by file, so new messages don't shift it.
-  const [current, setCurrent] = createSignal(props.start.media.file.id)
+  // Track the current item by message: the same file can appear several times.
+  const [current, setCurrent] = createSignal(props.start.message.id)
   const items = createMemo(() => props.items())
-  const index = () => Math.max(0, items().findIndex((i) => i.media.file.id === current()))
+  const index = () => Math.max(0, items().findIndex((i) => i.message.id === current()))
   const item = () => items()[index()] ?? props.start
   const media = () => item().media
   const file = () => tg.files[media().file.id]
@@ -89,7 +91,7 @@ export function MediaViewer(props: MediaViewerProps) {
 
   const go = (delta: number) => {
     const next = items()[index() + delta]
-    if (next) setCurrent(next.media.file.id)
+    if (next) setCurrent(next.message.id)
   }
   const toggle = () => {
     if (!video) return
@@ -108,6 +110,7 @@ export function MediaViewer(props: MediaViewerProps) {
       { name: "viewer.mute", run: () => setMuted((m) => !m) },
       { name: "viewer.external", run: () => props.onExternal(item()) },
       { name: "viewer.save", run: () => props.onSave(item()) },
+      { name: "viewer.show", run: () => props.onShow(item()) },
     ],
     bindings: bindingsFor(props.keys, viewerCommands),
   }))
@@ -145,6 +148,7 @@ export function MediaViewer(props: MediaViewerProps) {
       isVideo() && !loops() && `${k("viewer.play")} play/pause`,
       isVideo() && !loops() && `${k("viewer.back")}/${k("viewer.forward")} seek`,
       isVideo() && !loops() && `${k("viewer.mute")} sound`,
+      `${k("viewer.show")} show in chat`,
       `${k("viewer.external")} open in app`,
       `${k("viewer.save")} save`,
     ]
@@ -161,8 +165,9 @@ export function MediaViewer(props: MediaViewerProps) {
     <box flexDirection="column" gap={1}>
       <box flexDirection="row" justifyContent="space-between">
         <text fg={theme().text} wrapMode="none">
-          <b>{ellipsize(`${displayName(tg, item().message.sender)} · ${clock(item().message.date)}`, props.width - 6)}</b>
+          <b>{ellipsize(`${displayName(tg, item().message.sender)} · ${clock(item().message.date)}`, Math.max(1, props.width - 19))}</b>
         </text>
+        <Button label="Show in chat" onClick={() => props.onShow(item())} />
         <text fg={theme().muted} onMouseUp={props.onClose}>
           esc
         </text>

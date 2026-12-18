@@ -14,6 +14,7 @@ import type {
   Media,
   Picture,
   RemoteFile,
+  Sticker,
   FormattedText,
   Message,
   MessageActions,
@@ -140,9 +141,11 @@ const labels: Partial<Record<Td.MessageContent["_"], string>> = {
 
 const remote = (f: Td.file): RemoteFile => ({ id: f.id, size: f.size || f.expected_size })
 
-/** Thumbnails teletty can draw: JPEG and PNG (WebP, GIF and video thumbnails are skipped). */
+/** Thumbnail formats OpenTUI's image decoder reads. Video (MPEG-4, WebM) and Lottie (TGS) thumbnails are skipped. */
+const drawableThumbs = new Set(["thumbnailFormatJpeg", "thumbnailFormatPng", "thumbnailFormatWebp", "thumbnailFormatGif"])
+
 function thumbPicture(t: Td.thumbnail | undefined): Picture | undefined {
-  if (!t || (t.format._ !== "thumbnailFormatJpeg" && t.format._ !== "thumbnailFormatPng")) return undefined
+  if (!t || !drawableThumbs.has(t.format._)) return undefined
   return { file: remote(t.file), width: t.width, height: t.height }
 }
 
@@ -220,9 +223,18 @@ export function mapMedia(c: Td.MessageContent): Media | undefined {
   }
 }
 
+const stickerFormats = { stickerFormatWebp: "webp", stickerFormatTgs: "tgs", stickerFormatWebm: "webm" } as const
+
+export function mapSticker(s: Td.sticker): Sticker {
+  const sticker: Sticker = { format: stickerFormats[s.format._], file: remote(s.sticker), width: s.width, height: s.height }
+  const thumbnail = thumbPicture(s.thumbnail)
+  if (thumbnail) sticker.thumbnail = thumbnail
+  return sticker
+}
+
 export function mapContent(c: Td.MessageContent): MessageContent {
   if (c._ === "messageText") return { kind: "text", text: mapFormattedText(c.text) }
-  if (c._ === "messageSticker") return { kind: "sticker", emoji: c.sticker.emoji }
+  if (c._ === "messageSticker") return { kind: "sticker", emoji: c.sticker.emoji, sticker: mapSticker(c.sticker) }
   const media = mapMedia(c)
   if (media) {
     const caption = "caption" in c && c.caption ? mapFormattedText(c.caption as Td.formattedText) : undefined

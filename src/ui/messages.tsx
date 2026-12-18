@@ -7,7 +7,7 @@ import type { Chat, FormattedText, Media, Message, MessageId } from "../telegram
 import { Avatar, AVATAR, type AvatarDisplay } from "./avatar"
 import { barBorder } from "./borders"
 import { clock, ellipsize } from "./format"
-import { AlbumView, type MediaContext, MediaView } from "./media"
+import { AlbumView, type MediaContext, MediaView, StickerView } from "./media"
 import { hasSpoilers, RichText } from "./rich-text"
 import { peerColor, useTheme } from "./theme"
 
@@ -55,7 +55,7 @@ const mediaContext = (props: MessagesProps): MediaContext => ({
 const isGroup = (c: Chat) => c.kind === "group" || c.kind === "supergroup"
 
 /**
- * What a message shows: its media (or the whole album), a sticker's emoji, a "[Poll]" style
+ * What a message shows: its media (or the whole album), a sticker, a "[Poll]" style
  * label for what teletty can't draw yet, then the text or caption.
  */
 function MessageBody(props: { message: Message; reveal: boolean; album?: Message[]; width: number; media: MediaContext }) {
@@ -83,13 +83,8 @@ function MessageBody(props: { message: Message; reveal: boolean; album?: Message
         <Match when={props.album}>{(album: () => Message[]) => <AlbumView ctx={props.media} messages={album()} width={props.width} />}</Match>
         <Match when={media()}>{(m: () => Media) => <MediaView ctx={props.media} message={props.message} media={m()} width={props.width} />}</Match>
       </Switch>
-      <Show when={c().kind === "sticker" ? (c() as { emoji: string }).emoji : undefined}>
-        {(emoji: () => string) => (
-          <text>
-            <span>{emoji() + "  "}</span>
-            <span style={{ fg: theme().faint }}>Sticker</span>
-          </text>
-        )}
+      <Show when={c().kind === "sticker" ? (c() as Extract<Message["content"], { kind: "sticker" }>) : undefined}>
+        {(s: () => Extract<Message["content"], { kind: "sticker" }>) => <StickerView ctx={props.media} emoji={s().emoji} sticker={s().sticker} />}
       </Show>
       <Show when={label()}>{(l: () => string) => <text fg={theme().muted}>{`[${l()}]`}</text>}</Show>
       <Show when={text()}>{(t: () => FormattedText) => <RichText text={t()} reveal={props.reveal} />}</Show>

@@ -90,14 +90,17 @@ test("chat list previews name the media", () => {
 test("photos, the album, GIF, video, file, voice and sticker all show", async () => {
   const app = await photoClub()
   const frame = setup!.captureCharFrame()
-  for (const s of ["▶ 0:04 · 131 KB", "Zooming in.", "teletty-roadmap.md", "Voice message", "0:03", "🎉", "Spoiler · click to show"]) expect(inChat(frame, s)).toBe(true)
+  for (const s of ["▶ 0:04 · 131 KB", "Zooming in.", "teletty-roadmap.md", "Voice message", "0:03", "Spoiler · click to show"]) expect(inChat(frame, s)).toBe(true)
+  // The sticker is drawn from its WebP, not shown as an emoji.
+  expect(app.store.tg.files[912]?.done).toBe(true)
+  expect(inChat(frame, "Sticker")).toBe(false)
   // Previews were downloaded for what's on screen; the video itself waits for a click.
   expect(app.store.tg.files[908]?.done).toBe(true)
   expect(app.store.tg.files[909]).toBeUndefined()
   expect(frame).toContain("Photo, Guess the colors.") // chat list
 })
 
-const inViewer = (f: string) => f.includes("open in app") && f.includes(" of 7")
+const inViewer = (f: string) => f.includes("Show in chat") && f.includes(" of 7")
 
 test("clicking a photo opens the viewer with the full-size photo; ←/→ browse; Esc closes", async () => {
   const app = await photoClub()
@@ -192,6 +195,7 @@ test('media.images = "cards" shows every kind as a card', async () => {
   await photoClub({ config })
   const frame = setup!.captureCharFrame()
   expect(inChat(frame, "IMG")).toBe(true)
+  expect(inChat(frame, "❤️  Sticker")).toBe(true) // stickers fall back to their emoji
   expect(inChat(frame, "▀▀▀▀")).toBe(false) // no pictures drawn
 })
 test("clicking a reply's quote jumps to the original, loading older messages", async () => {
@@ -203,4 +207,27 @@ test("clicking a reply's quote jumps to the original, loading older messages", a
   await click(setup, "#5 Toasts stack nicely now.")
   await until(setup, () => app.store.view.selectedChatId === 12 && app.store.tg.messages[12]!.some((m) => m.id === 104))
   await until(setup, (f) => f.split("\n").some((l) => l.indexOf("#5 Toasts stack nicely now.", CHAT_X) >= 0 && !l.includes("Alice Morse  #5")))
+})
+test("Enter in the viewer shows the message in the chat", async () => {
+  await photoClub()
+  await click(setup!, "▶ 0:04")
+  await until(setup!, (f) => inViewer(f) && f.includes("Show in chat"))
+  setup!.mockInput.pressEnter()
+  await until(setup!, (f) => !inViewer(f))
+  // The video's message is now the selected one: Alt+R replies to it.
+  setup!.mockInput.pressKey("r", { meta: true })
+  await until(setup!, (f) => f.includes("Reply to Bob"))
+})
+
+test("Show in chat finds the right occurrence of a repeated photo", async () => {
+  const app = await photoClub()
+  await click(setup!, "Spoiler · click to show")
+  await until(setup!, (f) => !f.includes("Spoiler · click to show"))
+  await click(setup!, "Guess the colors.", MouseButtons.LEFT, -2)
+  await until(setup!, (f) => f.includes("7 of 7") && f.includes("Show in chat"))
+  const at = locate(setup!.captureCharFrame(), "Show in chat")
+  await setup!.mockMouse.click(at.x, at.y)
+  await until(setup!, () => !app.ui.hasOverlay())
+  setup!.mockInput.pressKey("r", { meta: true })
+  await until(setup!, (f) => f.includes("Reply to Bob"))
 })

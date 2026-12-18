@@ -18,6 +18,7 @@ const demoFiles: Record<number, { name: string; slow?: boolean }> = {
   909: { name: "zoom.mp4", slow: true },
   910: { name: "teletty-roadmap.md" },
   911: { name: "voice.ogg" },
+  912: { name: "heart.webp" },
 }
 const fileSize = (id: number) => Bun.file(assetDir + demoFiles[id]!.name).size
 const remote = (id: number) => ({ id, size: fileSize(id) })
@@ -42,7 +43,7 @@ function photoClub(): Message[] {
     media(305, 15, 3, { kind: "video", file: remote(909), preview: pic(908, 480, 270), width: 480, height: 270, duration: 4, fileName: "zoom.mp4", mimeType: "video/mp4" }, 20, "Zooming in."),
     media(306, 15, 2, { kind: "document", file: remote(910), fileName: "teletty-roadmap.md", mimeType: "text/markdown" }, 15),
     media(307, 15, 3, { kind: "voice", file: remote(911), duration: 3, mimeType: "audio/ogg" }, 12),
-    { ...text(308, 15, 2, "", 10), content: { kind: "sticker", emoji: "🎉" } },
+    { ...text(308, 15, 2, "", 10), content: { kind: "sticker", emoji: "❤️", sticker: { format: "webp", file: remote(912), width: 128, height: 128 } } },
     media(309, 15, 3, { ...photo(905, 640, 800), spoiler: true }, 8, "Guess the colors."),
   ]
 }

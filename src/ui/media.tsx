@@ -1,7 +1,7 @@
-import { createEffect, For, Match, Show, Switch } from "solid-js"
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js"
 import type { TelegramState } from "../state/reducer"
 import { mediaLabel } from "../state/selectors"
-import type { FileInfo, Media, Message, MessageId } from "../telegram/types"
+import type { FileInfo, Media, Message, MessageId, Sticker } from "../telegram/types"
 import { duration, ellipsize, fileSize } from "./format"
 import { useTheme } from "./theme"
 
@@ -192,5 +192,50 @@ export function AlbumView(props: { ctx: MediaContext; messages: Message[]; width
       </For>
       <For each={cards()}>{(i) => <Card ctx={props.ctx} message={i.m} media={i.media} width={props.width} />}</For>
     </box>
+  )
+}
+
+/** Stickers are drawn this size (they're mostly 512 × 512), keeping their shape. */
+export const STICKER = { cols: 16, rows: 8 } as const
+
+/**
+ * A sticker: the WebP itself, or the still thumbnail of an animated or video sticker (the
+ * terminal can't play TGS or WebM). The emoji shows while it downloads, and instead of it
+ * when pictures are off or there's nothing to draw.
+ */
+export function StickerView(props: { ctx: MediaContext; emoji: string; sticker?: Sticker }) {
+  const theme = useTheme()
+  /** The file to draw: the sticker if it's a WebP, else its thumbnail. */
+  const drawable = () => {
+    const s = props.sticker
+    if (!props.ctx.images || !s) return undefined
+    return s.format === "webp" ? s.file.id : s.thumbnail?.file.id
+  }
+  createEffect(() => {
+    const id = drawable()
+    if (id !== undefined) props.ctx.onNeedFile(id, PREVIEW_PRIORITY)
+  })
+  const [failed, setFailed] = createSignal<string>()
+  const path = () => {
+    const id = drawable()
+    const f = id === undefined ? undefined : props.ctx.tg.files[id]
+    return f?.done && f.path !== failed() ? f.path : undefined
+  }
+  return (
+    <Show
+      when={drawable() !== undefined}
+      fallback={
+        <text>
+          <span>{props.emoji + "  "}</span>
+          <span style={{ fg: theme().faint }}>Sticker</span>
+        </text>
+      }
+    >
+      <box width={STICKER.cols} height={STICKER.rows} flexShrink={0} alignItems="center" justifyContent="center">
+        <Show when={path()} fallback={<text>{props.emoji}</text>}>
+          {(p: () => string) => <image source={p()} onError={() => setFailed(p())} fit="fit" width={STICKER.cols} height={STICKER.rows} />}
+        </Show>
+      </box>
+    </Show>
   )
 }

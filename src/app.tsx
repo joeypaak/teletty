@@ -192,6 +192,10 @@ function App(props: AppProps) {
           keys={props.keys}
           onExternal={(i) => void openExternally(i.media)}
           onSave={(i) => void saveMedia(i.message, i.media)}
+          onShow={(i) => {
+            close()
+            compose.select(albumHead(i.message))
+          }}
           onClose={() => close()}
         />
       ),
@@ -202,6 +206,14 @@ function App(props: AppProps) {
     if (chatId !== store.view.selectedChatId) return ui.toast("info", "The original message is in another chat")
     if (await actions.loadUntil(chatId, messageId)) compose.select(messageId)
     else ui.toast("info", "The original message was deleted or is too far back")
+  }
+
+  /** The message an album is drawn (and selected) at: its first. Others are themselves. */
+  const albumHead = (m: Message) => {
+    const list = tg.messages[m.chatId] ?? []
+    let i = list.findIndex((x) => x.id === m.id)
+    while (i > 0 && m.albumId && list[i - 1]!.albumId === m.albumId) i--
+    return list[i]?.id ?? m.id
   }
 
   /** Click or Alt+O: photos and videos in the viewer (when pictures are on), anything else in its app. */

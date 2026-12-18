@@ -33,7 +33,7 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Click a message    | Reveal its spoilers |
 | Click a link       | Open it in the browser (asks first when the text hides the address) |
 | Click code or a code block | Copy it |
-| Click a photo or video | View it in a pop-up: ←/→ browse, Space play/pause, Shift+←/→ seek, M sound, O open in another app, S save, Esc close |
+| Click a photo or video | View it in a pop-up: ←/→ browse, Space play/pause, Shift+←/→ seek, M sound, O open in another app, S save, Enter show in chat, Esc close |
 | Click a file       | Open it in its app (click again to cancel a download) |
 | Alt+O              | View or open the selected message's media |
 | Click a reply's quote | Jump to the original message |
@@ -95,7 +95,11 @@ The bubble layout can show faint ASCII art behind the messages. Besides the buil
 
 ## Profile pictures
 
-Photos, video thumbnails and GIFs are drawn in the chat: sharp in terminals with kitty graphics or sixel, as colored blocks elsewhere. Set `media.images = "cards"` to show them as cards instead. Files, songs and voice messages are cards. Clicking anything opens it with your system's app; right-click → Save to Downloads keeps a copy. teletty keeps at most `media.cache_limit_mb` of downloaded media and removes the least recently used beyond that.
+Click **Show in chat** in the viewer header or press Enter to close the viewer and highlight the current message. For an album, this highlights the whole album.
+
+Static WebP stickers appear inline. Animated and video stickers use a still thumbnail when available. Cards mode and stickers without a usable image show the emoji.
+
+Photos, video thumbnails and GIFs are drawn in the chat: sharp in terminals with kitty graphics or sixel, as colored blocks elsewhere. Set `media.images = "cards"` to show them as cards instead. Files, songs and voice messages are cards. Click a card to open it in your system’s app; right-click → Save to Downloads keeps a copy. teletty keeps at most `media.cache_limit_mb` of downloaded media and removes the least recently used beyond that.
 
 In terminals that can draw images (kitty, Ghostty, WezTerm, iTerm2) chats show their real profile photos. Elsewhere, and inside tmux, they show colored initials. Force either with `chat.avatars`.
 

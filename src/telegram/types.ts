@@ -41,6 +41,18 @@ export interface Picture {
   height: number
 }
 
+/**
+ * A sticker's picture. WebP stickers are drawn as they are; animated (TGS, Lottie) and video
+ * (WebM) stickers can't be played in the terminal, so their `thumbnail` is drawn instead.
+ */
+export interface Sticker {
+  format: "webp" | "tgs" | "webm"
+  file: RemoteFile
+  width: number
+  height: number
+  thumbnail?: Picture
+}
+
 export type MediaKind = "photo" | "video" | "animation" | "videoNote" | "document" | "audio" | "voice"
 
 /** A photo, video, GIF, file, song or voice message. */
@@ -130,8 +142,8 @@ export interface FormattedText {
 export type MessageContent =
   | { kind: "text"; text: FormattedText }
   | { kind: "media"; media: Media; caption?: FormattedText }
-  /** Stickers show as their emoji (docs/PLAN.md, scope). */
-  | { kind: "sticker"; emoji: string }
+  /** A sticker, or just its emoji where pictures are off or it has nothing drawable. */
+  | { kind: "sticker"; emoji: string; sticker?: Sticker }
   /** Anything teletty can't render yet. `label` is a short human name ("Photo", "Sticker"). */
   | { kind: "unsupported"; label: string; caption?: FormattedText }
 

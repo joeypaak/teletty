@@ -46,6 +46,7 @@ export const commandSpecs = {
   "viewer.mute": { title: "Sound on / off", group: "Viewer", keys: ["m"] },
   "viewer.external": { title: "Open in another app", group: "Viewer", keys: ["o"] },
   "viewer.save": { title: "Save to Downloads", group: "Viewer", keys: ["s"] },
+  "viewer.show": { title: "Show the message in the chat", group: "Viewer", keys: ["return"] },
   "message.delete": { title: "Delete the selected message", group: "Messages", keys: ["delete"] },
   "message.cancel": { title: "Cancel reply, edit or selection", group: "Messages", keys: ["escape"] },
 } satisfies Record<string, CommandSpec>
