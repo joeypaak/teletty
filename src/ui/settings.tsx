@@ -1,6 +1,6 @@
 import { useTerminalDimensions } from "@opentui/solid"
 import type { Config } from "../config/config"
-import { prefsFromConfig, SIDEBAR_MAX, SIDEBAR_MIN, type PrefsStore } from "../state/prefs"
+import { prefsFromConfig, type PrefsStore } from "../state/prefs"
 import type { UiStore } from "../state/ui"
 import { ellipsize } from "./format"
 import { Menu, type MenuItem } from "./menu"
@@ -31,22 +31,20 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
     })
   }
 
-  function setting<T extends string | number>(
+  function setting<T extends string>(
     title: string, current: T, values: readonly T[], apply: (value: T) => void,
-    format: (value: T) => string = value => label(String(value)),
   ): MenuItem {
     return {
       label: title,
-      hint: ellipsize(format(current), Math.max(5, Math.min(22, dims().width - 32))) + " ›",
+      hint: ellipsize(label(current), Math.max(5, Math.min(22, dims().width - 32))) + " ›",
       run: () => choose(title, values.map(value => ({
-        label: format(value), hint: value === current ? "✓" : "", run: () => apply(value),
+        label: label(value), hint: value === current ? "✓" : "", run: () => apply(value),
       })), Math.max(0, values.indexOf(current))),
     }
   }
 
   const themes = [...new Set(["auto", "dark", "light", ...Object.keys(config.themes)])]
   const wallpapers = [...new Set(["none", ...props.wallpapers.map(w => w.name)])]
-  const widths = Array.from({ length: SIDEBAR_MAX - SIDEBAR_MIN + 1 }, (_, i) => SIDEBAR_MIN + i)
   const items = (): MenuItem[] => [
     setting("Theme", prefs.theme ?? config.theme, themes, theme => update({ theme })),
     setting("Message layout", prefs.messageLayout, ["list", "bubbles"], messageLayout => update({ messageLayout })),
@@ -58,7 +56,6 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
       label: "Sidebar", hint: prefs.sidebarVisible ? "Shown" : "Hidden",
       run: () => update({ sidebarVisible: !prefs.sidebarVisible }),
     },
-    setting("Sidebar width", prefs.sidebarWidth, widths, sidebarWidth => update({ sidebarWidth }), width => `${width} columns`),
     setting("Archive row", prefs.archive, ["collapsed", "expanded", "hidden"], archive => update({ archive })),
     {
       label: "Restore defaults…",

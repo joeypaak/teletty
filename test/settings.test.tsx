@@ -64,22 +64,18 @@ test("F2 works with sidebar hidden, Enter chooses a theme and Esc returns withou
   expect(s.captureCharFrame()).toContain("Settings")
 })
 
-test("width selection starts at the saved value and reset requires confirmation", async () => {
+test("settings omit sidebar width and reset requires confirmation", async () => {
   const config = defaultConfig()
   config.layout.chatListWidth = 38
   config.theme = "light"
   const app = await renderApp({ config, prefs: { sidebarWidth: 55, theme: "dark", images: "cards" } })
   s = app.setup
   await click("Settings")
-  await click("Sidebar width")
-  await s.waitForFrame(f => f.includes("55 columns"))
-  s.mockInput.pressArrow("down")
-  s.mockInput.pressEnter()
-  await s.waitForFrame(f => f.includes("56 columns ›"))
-  expect(app.saved.at(-1)?.sidebarWidth).toBe(56)
+  expect(s.captureCharFrame()).not.toContain("Sidebar width")
   await click("Restore defaults…")
   await click("Cancel")
-  expect(app.saved).toHaveLength(1)
+  expect(app.saved).toHaveLength(0)
+  expect(app.prefs.prefs.sidebarWidth).toBe(55)
   await click("Restore defaults…")
   await click("Restore defaults", 31)
   expect(app.saved.at(-1)?.sidebarWidth).toBe(38)
