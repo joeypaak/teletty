@@ -24,12 +24,12 @@ const connectionLabel: Record<ConnectionState, string> = {
 /** Rows from the bottom at which scrolling down loads more chats. */
 const LOAD_MORE_AT = 10
 
-function Badge(props: { count: number }) {
+function Badge(props: { count: number; marked?: boolean }) {
   const theme = useTheme()
   return (
-    <Show when={props.count > 0}>
+    <Show when={props.count > 0 || props.marked}>
       <text fg={theme().unreadBadgeText} bg={theme().unreadBadge} flexShrink={0}>
-        {` ${props.count} `}
+        {props.count > 0 ? ` ${props.count} ` : " ● "}
       </text>
     </Show>
   )
@@ -44,6 +44,8 @@ interface SidebarProps {
   avatars: AvatarDisplay
   /** A chat row was clicked. In the narrow layout this also switches to the chat. */
   onOpen: (chatId: ChatId) => void
+  /** A chat row was right-clicked at screen cell (x, y). */
+  onChatMenu: (chat: Chat, x: number, y: number) => void
   search: SearchBox
 }
 
@@ -168,7 +170,17 @@ export function Sidebar(props: SidebarProps) {
         </box>
       </Show>
 
-      <scrollbox ref={attach} flexGrow={1} marginTop={1} scrollbarOptions={{ visible: false }}>
+      <scrollbox
+        ref={attach}
+        flexGrow={1}
+        marginTop={1}
+        scrollX={false}
+        verticalScrollbarOptions={{
+          visible: true,
+          trackOptions: { foregroundColor: theme().divider, backgroundColor: theme().surface },
+        }}
+        horizontalScrollbarOptions={{ visible: false }}
+      >
         <Show
           when={!searching()}
           fallback={
@@ -214,11 +226,12 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
   const hasAvatar = () => props.avatars !== "off"
   // In search results the keyboard highlight decides; otherwise the open chat.
   const selected = () => (props.highlighted !== undefined ? props.highlighted : chat.id === view.selectedChatId)
-  // Row = padding (2 left, 2 right) + avatar and gap; the rest is shared by text and the right-hand item.
-  const inner = () => props.width - 4 - (hasAvatar() ? AVATAR.width + 1 : 0)
+  // Row = padding (2 left, 2 right) + 1 scrollbar + avatar and gap; the rest is shared by text and the right-hand item.
+  const inner = () => props.width - 5 - (hasAvatar() ? AVATAR.width + 1 : 0)
   const time = createMemo(() => chat.lastMessage ? listTime(chat.lastMessage.date) : "")
-  const badge = () => (chat.unreadCount > 0 ? ` ${chat.unreadCount} ` : "")
-  const title = () => ellipsize(chat.kind === "secret" ? `🔒 ${chat.title}` : chat.title, inner() - (time() ? time().length + 1 : 0))
+  const badge = () => (chat.unreadCount > 0 ? ` ${chat.unreadCount} ` : chat.markedUnread ? " ● " : "")
+  const mutedSuffix = () => (chat.muted ? " 🔕" : "")
+  const title = () => ellipsize(chat.kind === "secret" ? `🔒 ${chat.title}` : chat.title, inner() - (time() ? time().length + 1 : 0) - (mutedSuffix() ? 3 : 0)) + mutedSuffix()
   // A draft replaces the preview, except in the chat you're typing in.
   const draft = () => (chat.draft?.text.text && !selected() ? plainText(chat.draft.text).replace(/\s+/g, " ") : undefined)
   const room = () => inner() - (badge() ? badge().length + 1 : 0)
@@ -234,7 +247,14 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
       paddingBottom={1}
       flexShrink={0}
       backgroundColor={selected() ? theme().selectedBg : undefined}
-      onMouseDown={() => props.onOpen(chat.id)}
+      onMouseDown={(e) => {
+        if (e.button === 2) {
+          e.stopPropagation()
+          props.onChatMenu(chat, e.x, e.y)
+        } else if (e.button === 0) {
+          props.onOpen(chat.id)
+        }
+      }}
       onMouseOver={props.onHover}
     >
       <Show when={hasAvatar()}>
@@ -265,7 +285,7 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
               </text>
             )}
           </Show>
-          <Badge count={chat.unreadCount} />
+          <Badge count={chat.unreadCount} marked={chat.markedUnread} />
         </box>
       </box>
     </box>
@@ -282,7 +302,7 @@ function ArchiveRow(props: SidebarProps & { archived: Chat[] }) {
   const [hover, setHover] = createSignal(false)
   const expanded = () => props.prefs.prefs.archive === "expanded"
   const unread = () => tg.unreadChats.archive ?? 0
-  const inner = () => props.width - 4 - (expanded() && props.avatars !== "off" ? AVATAR.width + 1 : 0)
+  const inner = () => props.width - 5 - (expanded() && props.avatars !== "off" ? AVATAR.width + 1 : 0)
   const toggle = (e: { stopPropagation: () => void }) => {
     e.stopPropagation()
     props.prefs.update({ archive: expanded() ? "collapsed" : "expanded" })

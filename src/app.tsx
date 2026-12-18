@@ -1,7 +1,8 @@
 import { ReactionPicker } from "./ui/reaction-picker"
 import { canVote, InteractionContext, PollChoices, QuickReactions, type Interactions } from "./ui/interactions"
 import { MessageSearch } from "./ui/message-search"
-import { homedir } from "node:os"
+import { writeFileSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import { KeymapProvider, useBindings } from "@opentui/keymap/solid"
@@ -11,24 +12,28 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } 
 import type { Config } from "./config/config"
 import { createComposeStore } from "./state/compose"
 import { findMessage, sameList } from "./state/reducer"
-import { albumAt, contentText, displayName } from "./state/selectors"
+import { albumAt, canSendInChat, contentText, displayName } from "./state/selectors"
 import { SIDEBAR_MAX, SIDEBAR_MIN, type PrefsStore } from "./state/prefs"
 import type { AppStore } from "./state/store"
 import type { UiStore } from "./state/ui"
+import { AttachPicker } from "./ui/attach-picker"
+import { inspectAttachment, MAX_ATTACHMENTS } from "./ui/attachments"
 import { AuthScreen } from "./ui/auth-screen"
 import { ChatView } from "./ui/chat-view"
 import type { AvatarDisplay } from "./ui/avatar"
 import { helpWidth, HelpOverlay } from "./ui/help"
 import { ChatPicker } from "./ui/chat-picker"
+import { ChatPreview } from "./ui/chat-preview"
+import { ProfileSheet } from "./ui/profile-sheet"
 import { folderTabs } from "./ui/folder-tabs"
 import { Menu, type MenuItem } from "./ui/menu"
 import { RichTextActionsContext, SyntaxContext, type RichTextActions } from "./ui/rich-text"
 import type { Syntax } from "./syntax/syntax"
-import { copyPng } from "./ui/image-clipboard"
+import { copyPng, pastePng } from "./ui/image-clipboard"
 import { freeName, openExternal } from "./ui/open"
 import { MediaViewer, viewable, viewerItems } from "./ui/media-viewer"
 import { links, plainText } from "./telegram/text"
-import type { BotCommand, Media, Message, MessageActions } from "./telegram/types"
+import type { BotCommand, Chat, ChatId, Media, Message, MessageActions, UserId } from "./telegram/types"
 import { bindingsFor, formatKey, type CommandName } from "./ui/keys"
 import { OverlayHost } from "./ui/overlay-host"
 import { ResizeHandle } from "./ui/resize-handle"
@@ -36,17 +41,12 @@ import { Settings } from "./ui/settings"
 import { Sidebar } from "./ui/sidebar"
 import { ThemeProvider, useTheme } from "./ui/theme"
 import { ToastHost } from "./ui/toast-host"
-import { WallpaperPicker } from "./ui/wallpaper-picker"
-import type { Wallpaper } from "./ui/wallpapers"
 
 export interface AppProps {
   store: AppStore
   ui: UiStore
   config: Config
   prefs: PrefsStore
-  /** Built-in plus user wallpapers. */
-  wallpapers: Wallpaper[]
-  wallpaperDir: string
   keys: Record<CommandName, string[]>
   /** Startup problems (bad config, no keychain…) shown as toasts once the UI is up. */
   warnings: string[]
@@ -55,6 +55,9 @@ export interface AppProps {
   /** Opens a URL in the browser; false if that failed. Defaults to the system opener. Tests record instead. */
   onOpenUrl?: (url: string) => boolean
   imageClipboard?: (png: Uint8Array) => Promise<void>
+  readImageClipboard?: () => Promise<Uint8Array | null>
+  /** Initial folder for the Attach file picker. Defaults to the home directory. */
+  attachDir?: string
   /** Puts text on the clipboard; false if the terminal refused. Defaults to OSC 52. */
   clipboard?: (text: string) => boolean
   /** Where "Save to Downloads" puts files. Defaults to ~/Downloads. */
@@ -188,8 +191,8 @@ function App(props: AppProps) {
     const file = await actions.fetchFile(media.file.id)
     if (file?.path) open(file.path)
   }
-  const openViewer = (m: Message, media: Media) => {
-    if (ui.hasOverlay()) return
+  const openViewer = (m: Message, media: Media, opts?: { stack?: boolean; onShowInChat?: () => void }) => {
+    if (!opts?.stack && ui.hasOverlay()) return
     let close = () => {}
     close = ui.openOverlay({
       placement: "center",
@@ -207,6 +210,7 @@ function App(props: AppProps) {
           onSave={(i) => void saveMedia(i.message, i.media)}
           onShow={(i) => {
             close()
+            opts?.onShowInChat?.()
             compose.select(albumHead(i.message))
           }}
           onClose={() => close()}
@@ -232,8 +236,8 @@ function App(props: AppProps) {
   }
 
   /** Click or Alt+O: photos and videos in the viewer (when pictures are on), anything else in its app. */
-  const openMedia = (m: Message, media: Media) => {
-    if (inlineImages() && viewable(media)) openViewer(m, media)
+  const openMedia = (m: Message, media: Media, opts?: { stack?: boolean; onShowInChat?: () => void }) => {
+    if (inlineImages() && viewable(media)) openViewer(m, media, opts)
     else void openExternally(media)
   }
   const imageFile = (m: Message) => {
@@ -520,34 +524,6 @@ function App(props: AppProps) {
     })
   }
 
-  const pickWallpaper = () => {
-    if (ui.hasOverlay()) return
-    if (prefs.messageLayout !== "bubbles") props.prefs.update({ messageLayout: "bubbles" })
-    let close = () => {}
-    const original = prefs.wallpaper
-    let picked = false
-    close = ui.openOverlay({
-      placement: "center",
-      title: "Wallpaper",
-      width: 52,
-      render: () => (
-        <WallpaperPicker
-          wallpapers={props.wallpapers}
-          prefs={props.prefs}
-          wallpaperDir={props.wallpaperDir}
-          onDone={() => {
-            picked = true
-            close()
-          }}
-        />
-      ),
-      // Esc or click outside: undo the live preview.
-      onClose: () => {
-        if (!picked) props.prefs.update({ wallpaper: original }, false)
-      },
-    })
-  }
-
   onMount(() => {
     for (const w of props.warnings) ui.toast("warning", w)
     void actions.start()
@@ -568,7 +544,7 @@ function App(props: AppProps) {
     ui.openOverlay({
       title: "Settings", placement: "center", width: 54,
       onClose: () => { if (!sidebarShown()) endSearch() },
-      render: () => <Settings config={props.config} store={props.prefs} ui={ui} wallpapers={props.wallpapers} />,
+      render: () => <Settings config={props.config} store={props.prefs} ui={ui} />,
     })
   }
 
@@ -591,13 +567,200 @@ function App(props: AppProps) {
     void actions.botCommands(id).then(commands => { if (active) setBots(commands) })
   }))
   const toggleLayout = () => props.prefs.update({ messageLayout: prefs.messageLayout === "bubbles" ? "list" : "bubbles" })
+  const [lastAttachDir, setLastAttachDir] = createSignal(props.attachDir ?? homedir())
+
+  const stageFile = async (path: string) => {
+    if (compose.state.attachments.length >= MAX_ATTACHMENTS) {
+      ui.toast("warning", `At most ${MAX_ATTACHMENTS} attachments per message`)
+      return
+    }
+    const res = await inspectAttachment(path)
+    if (!res.ok) {
+      ui.toast("warning", res.error)
+      return
+    }
+    compose.attach(res.attachment)
+  }
+
+  const canSendCurrent = () => {
+    const chatId = store.view.selectedChatId
+    if (chatId === undefined) return false
+    const chat = tg.chats[chatId]
+    if (!canSendInChat(tg, chat)) return false
+    if (chat?.isForum && (!store.view.topicId || tg.topics[chatId]?.find((t) => t.id === store.view.topicId)?.closed)) return false
+    return true
+  }
+
+  const pasteClipboardImage = async () => {
+    if (!canSendCurrent()) return
+    if (compose.state.attachments.length >= MAX_ATTACHMENTS) {
+      ui.toast("warning", `At most ${MAX_ATTACHMENTS} attachments per message`)
+      return
+    }
+    try {
+      const png = await (props.readImageClipboard ?? pastePng)()
+      if (!png || png.length === 0) {
+        ui.toast("warning", "No image on the clipboard")
+        return
+      }
+      const path = join(tmpdir(), `teletty-paste-${Date.now()}.png`)
+      writeFileSync(path, png)
+      await stageFile(path)
+    } catch (e) {
+      ui.toast("error", e instanceof Error ? e.message : "Couldn't read image from clipboard")
+    }
+  }
+
+  const openProfile = (opts: { chatId?: ChatId; userId?: UserId }) => {
+    let close = () => {}
+    const width = Math.min(54, dims().width - 4)
+    close = ui.openOverlay({
+      placement: "center",
+      title: "Info",
+      width,
+      render: () => (
+        <ProfileSheet
+          chatId={opts.chatId}
+          userId={opts.userId}
+          store={store}
+          ui={ui}
+          avatars={avatars()}
+          images={inlineImages()}
+          width={width - 4}
+          onSearch={
+            opts.chatId !== undefined
+              ? () => {
+                  close()
+                  findMessages(false)
+                }
+              : undefined
+          }
+          onCopy={(text, label) => copy(text, label)}
+          onOpenUser={(uid) => {
+            close()
+            openProfile({ userId: uid })
+          }}
+          onOpenMedia={(m, media) => {
+            openMedia(m, media, { stack: true, onShowInChat: close })
+          }}
+          onOpenLink={(url) => open(url)}
+          onJump={(cid, id) => {
+            close()
+            void jumpTo(cid, id)
+          }}
+          onLeave={
+            opts.chatId !== undefined
+              ? () => {
+                  close()
+                  void actions.leaveChat(opts.chatId!)
+                }
+              : undefined
+          }
+        />
+      ),
+    })
+  }
+
+  const openChatPreview = (chat: Chat) => {
+    if (ui.hasOverlay()) return
+    let close = () => {}
+    const width = Math.min(84, dims().width - 4)
+    close = ui.openOverlay({
+      placement: "center",
+      title: "Preview",
+      width,
+      render: () => (
+        <ChatPreview
+          chat={chat}
+          store={store}
+          avatars={avatars()}
+          bubbles={prefs.messageLayout === "bubbles"}
+          images={inlineImages()}
+          width={width - 4}
+          onOpen={() => {
+            close()
+            setSearchFocused(false)
+            openChat(chat.id)
+          }}
+          onMarkRead={() => void actions.markChatRead(chat.id, true)}
+        />
+      ),
+    })
+  }
+
+  const openChatMenu = (chat: Chat, at?: { x: number; y: number }) => {
+    if (ui.hasOverlay()) return
+    const list = store.view.list
+    const pos = chat.positions.find((p) => sameList(p.list, list))
+    const isPinned = !!pos?.isPinned
+    const isArchived = chat.positions.some((p) => p.list.kind === "archive")
+    const isUnread = chat.unreadCount > 0 || !!chat.markedUnread
+    const isSelf = tg.meId !== undefined && chat.id === tg.meId
+
+    const items: MenuItem[] = [
+      { label: "Preview", run: () => openChatPreview(chat) },
+      { label: "Info", run: () => openProfile({ chatId: chat.id }) },
+    ]
+    if (chat.id !== store.view.selectedChatId) {
+      items.push({
+        label: "Open chat",
+        run: () => {
+          setSearchFocused(false)
+          openChat(chat.id)
+        },
+      })
+    }
+    items.push({ label: isPinned ? "Unpin" : "Pin", run: () => void actions.pinChat(chat.id, list, !isPinned) })
+    items.push({ label: isUnread ? "Mark as read" : "Mark as unread", run: () => void actions.markChatRead(chat.id, isUnread) })
+    if (!isSelf) {
+      items.push({ label: chat.muted ? "Unmute" : "Mute", run: () => void actions.muteChat(chat.id, !chat.muted) })
+      items.push({ label: isArchived ? "Unarchive" : "Archive", run: () => void actions.archiveChat(chat.id, !isArchived) })
+    }
+
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: at ?? "center",
+      title: at ? undefined : chat.title,
+      width: 30,
+      render: () => <Menu items={items} onClose={() => close()} />,
+    })
+  }
+
+  const openAttach = () => {
+    if (ui.hasOverlay() || !canSendCurrent()) return
+    let close = () => {}
+    const width = Math.min(60, dims().width - 4)
+    close = ui.openOverlay({
+      placement: "center",
+      title: "Attach file",
+      width,
+      render: () => (
+        <AttachPicker
+          initialDir={lastAttachDir()}
+          width={width - 4}
+          onPick={(path, dir) => {
+            setLastAttachDir(dir)
+            close()
+            void stageFile(path)
+          }}
+          onPasteImage={() => {
+            close()
+            void pasteClipboardImage()
+          }}
+        />
+      ),
+    })
+  }
+
   const localCommands: MenuItem[] = [
     { label: "/settings", hint: "Settings", run: openSettings },
     { label: "/help", hint: "Keyboard shortcuts", run: openHelp },
     { label: "/find", hint: "Find in chat", run: () => findMessages(false) },
     { label: "/search", hint: "Search all messages", run: () => findMessages(true) },
+    { label: "/attach", hint: "Attach photo, video or file", run: openAttach },
+    { label: "/paste", hint: "Paste clipboard image", run: () => void pasteClipboardImage() },
+    { label: "/info", hint: "Chat info / profile", run: () => { if (store.view.selectedChatId !== undefined) openProfile({ chatId: store.view.selectedChatId }) } },
     { label: "/layout", hint: "Toggle bubbles", run: toggleLayout },
-    { label: "/wallpaper", hint: "Choose wallpaper", run: pickWallpaper },
   ]
   const slashItems = createMemo((): MenuItem[] => {
     const query = slashQuery()
@@ -621,14 +784,19 @@ function App(props: AppProps) {
       // Typing goes to the search box; ↑/↓/Enter are the results' (bound in the sidebar).
       names.push("search.cancel")
     } else if (!overlay && tg.auth.kind === "ready") {
-      names.push("chat.next", "chat.prev", "folder.next", "folder.prev", "chats.archive", "chats.archiveRow", "view.layout", "view.wallpaper", "search.open", "search.all")
+      names.push("chat.next", "chat.prev", "folder.next", "folder.prev", "chats.archive", "chats.archiveRow", "view.layout", "search.open", "search.all")
+      if (store.view.selectedChatId !== undefined) names.push("chat.preview", "chat.info", "chat.menu")
       if (!narrow()) names.push("sidebar.toggle", "sidebar.wider", "sidebar.narrower")
       const chatShown = store.view.selectedChatId !== undefined && (!narrow() || chatOpen())
       if (chatShown) names.push("search.chat")
       if (chatShown && (!tg.chats[store.view.selectedChatId!]?.isForum || store.view.topicId)) {
+        const writable = canSendCurrent()
         names.push("message.selectPrev", "message.selectNext")
-        if (compose.state.selected !== undefined) names.push("message.menu", "message.reply", "message.edit", "message.forward", "message.copy", "message.open", "message.delete")
-        else if (!compose.state.text && compose.state.editing === undefined) names.push("message.editLast")
+        if (writable) names.push("message.attach", "message.pasteImage")
+        if (compose.state.selected !== undefined) {
+          names.push("message.menu", "message.edit", "message.forward", "message.copy", "message.open", "message.delete")
+          if (writable) names.push("message.reply")
+        } else if (writable && !compose.state.text && compose.state.editing === undefined) names.push("message.editLast")
       }
       // Esc: cancel the selection, edit or reply first; then clear a search; then go back.
       if (chatShown && slashItems().length) names.push("composer.dismiss")
@@ -650,7 +818,6 @@ function App(props: AppProps) {
         { name: "sidebar.narrower", run: () => resizeSidebar(sidebarWidth() - 2) },
         { name: "view.layout", run: toggleLayout },
         { name: "composer.dismiss", run: () => setDismissedSlash(true) },
-        { name: "view.wallpaper", run: pickWallpaper },
         { name: "chat.back", run: back },
         { name: "search.chat", run: () => findMessages(false) },
         { name: "search.all", run: () => findMessages(true) },
@@ -680,7 +847,12 @@ function App(props: AppProps) {
           },
         },
         { name: "message.delete", run: withSelected((m, can) => can && (can.canDeleteForAll || can.canDeleteForSelf) && confirmDelete(m, can)) },
+        { name: "message.attach", run: openAttach },
+        { name: "message.pasteImage", run: () => void pasteClipboardImage() },
         { name: "chat.open", run: () => setChatOpen(true) },
+        { name: "chat.preview", run: () => { const c = store.view.selectedChatId !== undefined ? tg.chats[store.view.selectedChatId] : undefined; if (c) openChatPreview(c) } },
+        { name: "chat.info", run: () => { if (store.view.selectedChatId !== undefined) openProfile({ chatId: store.view.selectedChatId }) } },
+        { name: "chat.menu", run: () => { const c = store.view.selectedChatId !== undefined ? tg.chats[store.view.selectedChatId] : undefined; if (c) openChatMenu(c) } },
         { name: "folder.next", run: () => cycleFolder(1) },
         { name: "folder.prev", run: () => cycleFolder(-1) },
         { name: "chats.archive", run: () => actions.selectList(store.view.list.kind === "archive" ? { kind: "main" } : { kind: "archive" }) },
@@ -707,6 +879,7 @@ function App(props: AppProps) {
               setSearchFocused(false)
               openChat(id)
             }}
+            onChatMenu={(chat, x, y) => openChatMenu(chat, { x, y })}
             search={{
               focused: searchFocused() && !ui.hasOverlay(),
               query: searchQuery(),
@@ -736,7 +909,6 @@ function App(props: AppProps) {
           onFind={findMessages}
           store={store}
           prefs={props.prefs}
-          wallpapers={props.wallpapers}
           focused={!ui.hasOverlay() && !searchFocused()}
           onActivate={() => setSearchFocused(false)}
           keys={props.keys}
@@ -744,6 +916,9 @@ function App(props: AppProps) {
           onToggleSidebar={toggleSidebar}
           images={inlineImages()}
           onOpenMedia={openMedia}
+          onAttach={openAttach}
+          onOpenProfile={(chat) => openProfile({ chatId: chat.id })}
+          onOpenSender={(s) => openProfile(s.kind === "user" ? { userId: s.id } : { chatId: s.id })}
           onJump={(chatId, id) => void jumpTo(chatId, id)}
           />
           </RichTextActionsContext.Provider>

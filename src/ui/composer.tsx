@@ -1,13 +1,14 @@
 import { useBindings } from "@opentui/keymap/solid"
 import { bindingsFor, type CommandName } from "./keys"
 import type { KeyBinding, TextareaRenderable } from "@opentui/core"
-import { createEffect, createSignal, on, Show } from "solid-js"
+import { createEffect, createSignal, For, on, Show } from "solid-js"
 import type { ComposeStore } from "../state/compose"
 import { findMessage, type TelegramState } from "../state/reducer"
 import { displayName, messagePreview } from "../state/selectors"
 import type { ChatId } from "../telegram/types"
+import { kindLabel, MAX_ATTACHMENTS } from "./attachments"
 import { barBorder } from "./borders"
-import { ellipsize } from "./format"
+import { ellipsize, fileSize } from "./format"
 import { useTheme } from "./theme"
 
 /** Most lines the box grows to before it scrolls (docs/PLAN.md, Q25). */
@@ -61,8 +62,8 @@ function format(area: TextareaRenderable, command: keyof typeof formats) {
   else if (link) area.cursorOffset -= 1
 }
 
-/** The message box, with the reply or edit it belongs to shown above it. Always focused (no modes). */
-export function Composer(props: { keys: Record<CommandName, string[]>; tg: TelegramState; chatId: ChatId; compose: ComposeStore; focused: boolean; width: number; onSubmit: (text: string) => void }) {
+/** The message box, with staged attachments and reply/edit bars above it. Always focused (no modes). */
+export function Composer(props: { keys: Record<CommandName, string[]>; tg: TelegramState; chatId: ChatId; compose: ComposeStore; focused: boolean; width: number; onSubmit: (text: string) => void; onAttach: () => void }) {
   const theme = useTheme()
   const state = props.compose.state
   let area: TextareaRenderable | undefined
@@ -120,6 +121,83 @@ export function Composer(props: { keys: Record<CommandName, string[]>; tg: Teleg
           </text>
         </box>
       </Show>
+      <Show when={state.attachments.length > 0}>
+        <box flexDirection="column" backgroundColor={theme().surface} paddingLeft={2} paddingRight={1}>
+          <For each={state.attachments}>
+            {(item, i) => {
+              const toggleLabel = () => (item.kind === "document" ? `as ${kindLabel(item.detectedKind).toLowerCase()}` : "as file")
+              return (
+                <box flexDirection="row" gap={1} height={1}>
+                  <text fg={theme().accent} flexShrink={0}>
+                    {kindLabel(item.kind)}
+                  </text>
+                  <text fg={theme().text} flexGrow={1} wrapMode="none">
+                    {ellipsize(`${item.name} (${fileSize(item.size)})`, Math.max(8, props.width - 34))}
+                  </text>
+                  <Show when={item.detectedKind !== "document"}>
+                    <text
+                      fg={theme().muted}
+                      flexShrink={0}
+                      onMouseDown={(e) => {
+                        if (e.button === 0) {
+                          e.stopPropagation()
+                          props.compose.toggleAttachmentAsFile(i())
+                        }
+                      }}
+                    >
+                      {`[${toggleLabel()}]`}
+                    </text>
+                  </Show>
+                  <Show when={item.kind !== "document"}>
+                    <text
+                      fg={item.spoiler ? theme().accent : theme().muted}
+                      flexShrink={0}
+                      onMouseDown={(e) => {
+                        if (e.button === 0) {
+                          e.stopPropagation()
+                          props.compose.toggleAttachmentSpoiler(i())
+                        }
+                      }}
+                    >
+                      {item.spoiler ? "[spoiler ✓]" : "[spoiler]"}
+                    </text>
+                  </Show>
+                  <text
+                    fg={theme().button}
+                    flexShrink={0}
+                    onMouseDown={(e) => {
+                      if (e.button === 0) {
+                        e.stopPropagation()
+                        props.compose.removeAttachment(i())
+                      }
+                    }}
+                  >
+                    {" × "}
+                  </text>
+                </box>
+              )
+            }}
+          </For>
+          <Show when={state.attachments.length < MAX_ATTACHMENTS}>
+            <box flexDirection="row" justifyContent="space-between" height={1}>
+              <text
+                fg={theme().accent}
+                onMouseDown={(e) => {
+                  if (e.button === 0) {
+                    e.stopPropagation()
+                    props.onAttach()
+                  }
+                }}
+              >
+                + Add another
+              </text>
+              <text fg={theme().faint}>
+                {`${state.attachments.length}/${MAX_ATTACHMENTS}`}
+              </text>
+            </box>
+          </Show>
+        </box>
+      </Show>
       <box
         border={["left"]}
         customBorderChars={barBorder}
@@ -138,12 +216,15 @@ export function Composer(props: { keys: Record<CommandName, string[]>; tg: Teleg
               el.setText(state.load.text)
               el.cursorOffset = el.editBuffer.stringIndexToCellOffset(state.load.text.length)
             }
-            queueMicrotask(measure)
+            queueMicrotask(() => {
+              if (!el.isDestroyed && props.focused) el.focus()
+              measure()
+            })
           }}
           focused={props.focused}
           height={lines()}
           wrapMode="word"
-          placeholder={state.editing !== undefined ? "Edit the message…" : "Write a message…"}
+          placeholder={state.editing !== undefined ? "Edit the message…" : state.attachments.length > 0 ? "Add a caption…" : "Write a message…"}
           backgroundColor={theme().input}
           focusedBackgroundColor={theme().input}
           textColor={theme().text}
@@ -158,7 +239,7 @@ export function Composer(props: { keys: Record<CommandName, string[]>; tg: Teleg
           onSizeChange={measure}
           onSubmit={() => {
             const text = area?.plainText ?? ""
-            if (text.trim()) props.onSubmit(text)
+            if (text.trim() || state.attachments.length > 0) props.onSubmit(text)
           }}
         />
       </box>

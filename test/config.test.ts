@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { defaultConfig, parseConfig } from "../src/config/config"
+import { mergePrefs } from "../src/state/prefs"
 import { resolveBindings } from "../src/ui/keys"
 import { builtinThemes, resolveTheme } from "../src/ui/theme"
 
@@ -91,4 +92,16 @@ test("chat.syntax_highlighting accepts off, bundled and extended and warns other
   expect(bad.config.chat.syntax).toBe("bundled")
   expect(bad.warnings).toHaveLength(1)
   expect(bad.warnings[0]).toContain("chat.syntax_highlighting")
+})
+
+test("saved preferences override config defaults but ignore junk", () => {
+  const defaults = { sidebarVisible: true, sidebarWidth: 34, messageLayout: "list" as const, archive: "collapsed" as const }
+  expect(mergePrefs(defaults, { sidebarVisible: false, sidebarWidth: 50, messageLayout: "bubbles" })).toEqual({
+    sidebarVisible: false,
+    sidebarWidth: 50,
+    messageLayout: "bubbles",
+    archive: "collapsed",
+  })
+  expect(mergePrefs(defaults, { sidebarWidth: 3, messageLayout: "cards" })).toEqual(defaults)
+  expect(mergePrefs(defaults, "garbage")).toEqual(defaults)
 })

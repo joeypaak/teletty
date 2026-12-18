@@ -8,6 +8,8 @@ export interface TelegramState {
   users: Record<UserId, User>
   chats: Record<ChatId, Chat>
   forums: Record<number, boolean>
+  /** Per-group member send override (`supergroup:<id>` / `basicGroup:<id>`). */
+  memberCanSend: Record<string, boolean | "default">
   topics: Record<number, Topic[]>
   folders: Folder[]
   /** Loaded history per chat, oldest first, no duplicates. */
@@ -30,7 +32,7 @@ export const initialTelegramState = (): TelegramState => ({
   connection: "connecting",
   users: {},
   chats: {},
-  forums: {}, topics: {},
+  forums: {}, memberCanSend: {}, topics: {},
   folders: [],
   messages: {},
   files: {},
@@ -100,6 +102,9 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
     case "forum":
       state.forums[event.groupId] = event.enabled
       for (const c of Object.values(state.chats)) if (c.groupId === event.groupId) c.isForum = event.enabled
+      return
+    case "memberCanSend":
+      state.memberCanSend[`${event.scope}:${event.id}`] = event.canSend
       return
     case "topics":
       state.topics[event.chatId] = event.topics

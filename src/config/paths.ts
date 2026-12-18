@@ -3,8 +3,6 @@ import { join } from "node:path"
 
 export interface Paths {
   configFile: string
-  /** User ASCII-art wallpapers (*.txt). */
-  wallpaperDir: string
   /** Per-account data: TDLib database and files. */
   accountDir(account: string): string
   /** In-app choices (sidebar width, message layout…), separate from the user's config.toml. */
@@ -22,7 +20,6 @@ export function resolvePaths(env: Record<string, string | undefined> = process.e
   const state = join(env.XDG_STATE_HOME || join(home, ".local", "state"), "teletty")
   return {
     configFile: env.TELETTY_CONFIG || join(configDir, "config.toml"),
-    wallpaperDir: join(configDir, "wallpapers"),
     accountDir: (account) => join(data, "accounts", account),
     preferencesFile: join(state, "preferences.json"),
     logDir: state,

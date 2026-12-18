@@ -3,15 +3,15 @@ import type { Renderable, ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import type { ComposeStore } from "../state/compose"
 import type { PrefsStore } from "../state/prefs"
+import { canSendInChat } from "../state/selectors"
 import type { AppStore } from "../state/store"
-import type { Chat, ChatId, Media, Message, MessageId } from "../telegram/types"
+import type { Chat, ChatId, Media, Message, MessageId, MessageSender } from "../telegram/types"
 import { Avatar, type AvatarDisplay } from "./avatar"
 import { Composer } from "./composer"
 import { chatSubtitle, ellipsize } from "./format"
 import { formatKey, type CommandName } from "./keys"
 import { MessageBubbles, MessageList } from "./messages"
 import { useTheme } from "./theme"
-import { renderWallpaper, type Wallpaper } from "./wallpapers"
 
 /** A clickable word or icon in a header. Highlights on hover. */
 export function HeaderButton(props: { label: string; title?: string; active?: boolean; onClick: () => void }) {
@@ -35,19 +35,6 @@ export function HeaderButton(props: { label: string; title?: string; active?: bo
   )
 }
 
-/** Faint ASCII art filling the area behind the bubbles. */
-function WallpaperLayer(props: { wallpaper: Wallpaper; width: number; height: number }) {
-  const theme = useTheme()
-  const art = createMemo(() => renderWallpaper(props.wallpaper, props.width, props.height))
-  return (
-    <box position="absolute" left={0} top={0} width={props.width} height={props.height} zIndex={0}>
-      <text fg={theme().wallpaper} wrapMode="none" selectable={false}>
-        {art()}
-      </text>
-    </box>
-  )
-}
-
 export interface ChatViewProps {
   /** Columns available to the chat pane (known from the layout, so it's right on the first frame). */
   width: number
@@ -55,7 +42,6 @@ export interface ChatViewProps {
   compose: ComposeStore
   slashItems: MenuItem[]
   prefs: PrefsStore
-  wallpapers: Wallpaper[]
   focused: boolean
   keys: Record<CommandName, string[]>
   avatars: AvatarDisplay
@@ -72,6 +58,9 @@ export interface ChatViewProps {
   /** Draw photos and videos (`media.images`). */
   images: boolean
   onOpenMedia: (m: Message, media: Media) => void
+  onAttach: () => void
+  onOpenProfile: (chat: Chat) => void
+  onOpenSender: (sender: MessageSender) => void
   /** A reply's quote was clicked: go to the original. */
   onJump: (chatId: ChatId, messageId: MessageId) => void
 }
@@ -87,9 +76,8 @@ export function ChatView(props: ChatViewProps) {
   const chat = () => (view.selectedChatId === undefined ? undefined : tg.chats[view.selectedChatId])
   const messages = createMemo(actions.activeMessages)
   const topic = () => tg.topics[view.selectedChatId ?? 0]?.find(t => t.id === view.topicId)
+  const canSend = () => canSendInChat(tg, chat()) && !topic()?.closed
   const bubbles = () => prefs.messageLayout === "bubbles"
-  const wallpaper = () => (bubbles() ? props.wallpapers.find((w) => w.name === prefs.wallpaper) : undefined)
-  const [area, setArea] = createSignal({ width: 0, height: 0 })
   // Navigation (3), Find (6), two gaps and right padding, plus optional avatar and gap.
   const titleWidth = () => Math.max(1, props.width - 12 - (props.avatars !== "off" ? 5 : 0))
 
@@ -174,9 +162,19 @@ export function ChatView(props: ChatViewProps) {
     if (chatId === undefined) return
     const editing = compose.state.editing
     const replyTo = compose.state.replyTo
+    const attachments = compose.state.attachments.map((a) => ({
+      path: a.path,
+      kind: a.kind,
+      width: a.width,
+      height: a.height,
+      spoiler: a.spoiler,
+    }))
     compose.sent()
     if (editing !== undefined) void actions.editMessage(chatId, editing, text)
-    else {
+    else if (attachments.length > 0) {
+      void actions.sendMedia(attachments, text, replyTo)
+      scroll?.scrollTo(Infinity)
+    } else {
       void actions.send(text, replyTo)
       scroll?.scrollTo(Infinity)
     }
@@ -197,6 +195,7 @@ export function ChatView(props: ChatViewProps) {
     images: props.images,
     onOpenMedia: props.onOpenMedia,
     onJump: props.onJump,
+    onOpenSender: props.onOpenSender,
     onCancelDownload: (id: number) => void actions.cancelDownload(id),
   })
   // New messages, another chat, or the window coming back into focus: look again once laid out.
@@ -207,15 +206,14 @@ export function ChatView(props: ChatViewProps) {
   /** Key hints under the message box, dropping the least important ones when the window is narrow. */
   const hints = () => {
     const k = (c: CommandName) => props.keys[c][0] && formatKey(props.keys[c][0])
-    if (props.slashItems.length) return "↑/↓ choose   Enter select   Esc dismiss"
+    if (canSend() && props.slashItems.length) return "↑/↓ choose   Enter select   Esc dismiss"
     const all = [
-      "Enter send",
-      "Alt+Enter new line",
+      ...(canSend() ? ["Enter send", "Alt+Enter new line"] : []),
       k("message.selectPrev") && `${k("message.selectPrev")} select`,
       k("search.open") && `${k("search.open")} search`,
       k("app.help") && `${k("app.help")} help`,
     ].filter((h): h is string => !!h)
-    const room = props.width - 4
+    const room = props.width - (canSend() ? 14 : 4)
     while (all.length > 1 && all.join("   ").length > room) all.splice(all.length - 2, 1) // keep help last
     return all.join("   ")
   }
@@ -234,14 +232,28 @@ export function ChatView(props: ChatViewProps) {
       <Show when={c}>
         {(c: () => Chat) => (
           <>
-            <Show when={props.avatars !== "off"}>
-              <Avatar id={c().id} title={c().title} photo={c().photo} tg={tg} display={props.avatars} onNeedFile={actions.downloadFile} />
-            </Show>
-            <box flexDirection="column" flexGrow={1} minWidth={0}>
-              <text fg={theme().text} wrapMode="none">
-                <b>{ellipsize(topic()?.name ?? c().title, titleWidth())}</b>
-              </text>
-              <text fg={theme().muted}>{topic() ? ellipsize(c().title, titleWidth()) : chatSubtitle(c())}</text>
+            <box
+              flexDirection="row"
+              alignItems="flex-end"
+              flexGrow={1}
+              minWidth={0}
+              gap={1}
+              onMouseDown={(e) => {
+                if (e.button === 0) {
+                  e.stopPropagation()
+                  props.onOpenProfile(c())
+                }
+              }}
+            >
+              <Show when={props.avatars !== "off"}>
+                <Avatar id={c().id} title={c().title} photo={c().photo} tg={tg} display={props.avatars} onNeedFile={actions.downloadFile} />
+              </Show>
+              <box flexDirection="column" flexGrow={1} minWidth={0}>
+                <text fg={theme().text} wrapMode="none">
+                  <b>{ellipsize(topic()?.name ?? c().title, titleWidth())}</b>
+                </text>
+                <text fg={theme().muted}>{topic() ? ellipsize(c().title, titleWidth()) : chatSubtitle(c())}</text>
+              </box>
             </box>
             <HeaderButton label="Find" onClick={() => props.onFind(false)} />
           </>
@@ -287,32 +299,30 @@ export function ChatView(props: ChatViewProps) {
                 </Show>
               </box>
             }>
-              <box
-                flexGrow={1}
-                minHeight={0}
-                onSizeChange={function () {
-                  setArea({ width: this.width, height: this.height })
-                }}
-              >
-                <Show when={wallpaper()}>{(wp: () => Wallpaper) => <WallpaperLayer wallpaper={wp()} width={props.width} height={area().height} />}</Show>
+              <box flexGrow={1} minHeight={0}>
                 <scrollbox
                   ref={attach}
                   flexGrow={1}
                   zIndex={1}
+                  scrollX={false}
                   stickyScroll
                   stickyStart="bottom"
                   paddingLeft={2}
                   paddingRight={2}
-                  scrollbarOptions={{ visible: false }}
+                  verticalScrollbarOptions={{
+                    visible: true,
+                    trackOptions: { foregroundColor: theme().divider, backgroundColor: bubbles() ? theme().chatBackdrop : theme().bg },
+                  }}
+                  horizontalScrollbarOptions={{ visible: false }}
                   contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
                 >
-                  <Show when={bubbles()} fallback={<MessageList {...messageProps(c())} width={props.width - 4} />}>
-                    <MessageBubbles {...messageProps(c())} width={props.width - 4} />
+                  <Show when={bubbles()} fallback={<MessageList {...messageProps(c())} width={props.width - 5} />}>
+                    <MessageBubbles {...messageProps(c())} width={props.width - 5} />
                   </Show>
                 </scrollbox>
               </box>
               <box flexShrink={0} paddingLeft={1} paddingRight={1} paddingTop={1} flexDirection="column" backgroundColor={theme().bg}>
-                <Show when={!topic()?.closed} fallback={<text fg={theme().muted}>Topic closed</text>}>
+                <Show when={canSend()} fallback={<Show when={topic()?.closed}><text fg={theme().muted}>Topic closed</text></Show>}>
                   <Show when={props.slashItems.length && compose.state.text} keyed>
                     <box backgroundColor={theme().surfaceHigh}>
                       <Menu scope="slash" maxRows={5} onClose={() => {}} items={props.slashItems.map(item => ({
@@ -320,9 +330,23 @@ export function ChatView(props: ChatViewProps) {
                       }))} />
                     </box>
                   </Show>
-                  <Composer keys={props.keys} tg={tg} chatId={c().id} compose={compose} focused={props.focused} width={props.width - 2} onSubmit={submit} />
+                  <Composer keys={props.keys} tg={tg} chatId={c().id} compose={compose} focused={props.focused} width={props.width - 2} onSubmit={submit} onAttach={props.onAttach} />
                 </Show>
-                <box flexDirection="row" justifyContent="flex-end" height={1} paddingRight={1}>
+                <box flexDirection="row" justifyContent={canSend() ? "space-between" : "flex-end"} height={1} paddingLeft={1} paddingRight={1}>
+                  <Show when={canSend()}>
+                    <text
+                      fg={theme().button}
+                      flexShrink={0}
+                      onMouseDown={(e) => {
+                        if (e.button === 0) {
+                          e.stopPropagation()
+                          props.onAttach()
+                        }
+                      }}
+                    >
+                      + Attach
+                    </text>
+                  </Show>
                   <text fg={theme().faint}>{hints()}</text>
                 </box>
               </box>

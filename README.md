@@ -27,6 +27,9 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | ------------------ | ------------------ |
 | Alt+↑ / Alt+↓      | Previous/next chat |
 | Click              | Open a chat        |
+| Right-click a chat, or Alt+Shift+M | Chat menu: preview, info, open, pin/unpin, mark read/unread, mute/unmute, archive/unarchive |
+| Alt+P              | Preview the current chat without marking messages as read (Enter opens, Esc closes) |
+| Click header avatar/name, sender name/avatar, or Alt+Shift+I | Chat or user profile: bio, share link, phone, Members, Media gallery, Links and Files |
 | Click a folder tab, Ctrl+PgUp / Ctrl+PgDn | Switch folder |
 | Click "Archived chats", Alt+A | Open/close the archive |
 | Click + / −, Alt+Shift+A | Expand/collapse the archive row |
@@ -46,7 +49,8 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
 | Alt+L or Settings → Message layout | Switch message layout |
-| Alt+W or Settings → Wallpaper | Choose a wallpaper (bubbles) |
+| Click + Attach, Alt+U, or /attach | Attach photos, videos, GIFs or files (browse folders, filter, or paste/drag a path; stage up to 10; toggle `[as file]` / `[spoiler]`) |
+| Alt+V or /paste    | Paste a PNG image from the desktop clipboard |
 | Ctrl+B / Ctrl+I (also Alt+I) | Bold / italic |
 | Ctrl+Shift+X / Ctrl+Shift+P | Strikethrough / spoiler |
 | Ctrl+Shift+M / Ctrl+Shift+K | Code (block for multiline selections) / link |
@@ -73,7 +77,6 @@ narrow_breakpoint = 80      # below this many columns: one screen at a time
 
 [chat]
 layout = "list"             # list | bubbles
-wallpaper = "doodles"       # none | doodles | dots | waves | grid | <your file name>
 avatars = "auto"            # auto | photos | initials | off
 syntax_highlighting = "bundled"  # off | bundled | extended (downloads more languages on first use)
 
@@ -93,15 +96,19 @@ base = "dark"
 accent = "#ff79c6"
 ```
 
-Click **Settings** next to your account or press **Ctrl+,** or **F2**, even with the sidebar hidden. Use ↑/↓ and Enter or click a setting. **← Settings** or Esc returns from a choice. Selecting a wallpaper switches to bubbles. **Restore defaults…** restores the configuration loaded at startup after confirmation.
+Click **Settings** next to your account or press **Ctrl+,** or **F2**, even with the sidebar hidden. Use ↑/↓ and Enter or click a setting. **← Settings** or Esc returns from a choice. **Restore defaults…** restores the configuration loaded at startup after confirmation.
 
 **F2 → Theme** shows color samples for Nord, Everforest (Dark Medium), Dracula, One Dark, GitHub (Dark) and SynthWave '84. Automatic follows your terminal’s light or dark background. Use the lowercase names above for either `theme` or a custom theme’s `base` (except `auto`). Existing custom themes with the same names as these presets take precedence.
 
-Theme, profile pictures, media display, syntax highlighting, chat list width and visibility, layout, wallpaper and archive row choices are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
+Theme, profile pictures, media display, syntax highlighting, chat list width and visibility, layout and archive row choices are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
 
 ## Writing
 
-Type `/` to filter commands. Use ↑/↓ and Enter or click a result. Local actions are `/settings`, `/help`, `/find`, `/search`, `/layout` and `/wallpaper`. Selecting a bot command inserts it; add any arguments and press Enter to send. Esc dismisses suggestions and keeps the text. Try `/bu` in Workshop → General in the demo.
+Type `/` to filter commands. Use ↑/↓ and Enter or click a result. Local actions are `/settings`, `/help`, `/find`, `/search`, `/attach`, `/paste`, `/info` and `/layout`. Selecting a bot command inserts it; add any arguments and press Enter to send. Esc dismisses suggestions and keeps the text. Try `/bu` in Workshop → General in the demo.
+
+Channels and chats where you don't have permission to send messages (as well as closed forum topics) hide the message box automatically.
+
+To send photos, videos, GIFs or files, click **+ Attach** under the message box, press **Alt+U**, or run `/attach`. Browse folders with ↑/↓, PageUp/PageDown or the mouse wheel, filter by name, or paste/drag a file path. Press **Alt+V** (or `/paste`, or click **Paste clipboard image**) to attach an image from your desktop clipboard (AppKit on macOS; `wl-paste` or `xclip` on Linux). Up to 10 staged items appear above the composer, where you can toggle `[as file]` (uncompressed) or `[spoiler]`, add a caption and press Enter to send (2–10 photos/videos or 2–10 documents are sent as a grouped album).
 
 Formatting shortcuts wrap selected text or insert paired markers. Some terminals need the Kitty keyboard protocol for Ctrl+, Ctrl+I and Ctrl+Shift combinations. Use F2 for Settings and Alt+I for italics if needed.
 
@@ -115,11 +122,9 @@ const result = 42
 
 The message box takes Telegram-style markdown: `**bold**`, `__italic__`, `~~strike~~`, `||spoiler||`, `` `code` ``, ``` ```code blocks``` ``` and `[text](https://link)`. Whatever you leave unsent is kept as the chat's draft, synced with your other devices. Copying uses the terminal's clipboard support (OSC 52), so it also works over SSH; tmux needs `set -g set-clipboard on`.
 
-## Wallpapers
+## Media & profiles
 
-The bubble layout can show faint ASCII art behind the messages. Besides the built-in patterns, any `.txt` file in `~/.config/teletty/wallpapers/` becomes a wallpaper (named after the file). Small art is tiled; larger pictures are centered. To make one from your own photo, use [ASCII Magic](https://www.ascii-magic.com) and export plain text. Colors are ignored; the theme's faint wallpaper color is used.
-
-## Profile pictures
+Click the profile picture or chat name in the header (or a sender's avatar/name in a group, or press **Alt+Shift+I**) to open the profile sheet: view bio, share link, phone, mute/search/leave actions, and browse **Members**, a square **Media** gallery, **Links** and **Files**. Opening a photo or video from the Media gallery stacks the viewer on top so Esc returns to the profile.
 
 Click **Show in chat** in the viewer header or press Enter to close the viewer and highlight the current message. For an album, this highlights the whole album.
 
@@ -136,7 +141,6 @@ In terminals that can draw images (kitty, Ghostty, WezTerm, iTerm2) chats show t
 | What            | Where                                  |
 | --------------- | -------------------------------------- |
 | Config          | `~/.config/teletty/config.toml`        |
-| Wallpapers      | `~/.config/teletty/wallpapers/*.txt`   |
 | In-app choices  | `~/.local/state/teletty/preferences.json` |
 | Account data    | `~/.local/share/teletty/accounts/`     |
 | Logs            | `~/.local/state/teletty/`              |

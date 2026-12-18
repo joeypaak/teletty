@@ -1,5 +1,19 @@
 import { createStore } from "solid-js/store"
-import type { MessageId } from "../telegram/types"
+import type { MessageId, OutgoingMediaKind } from "../telegram/types"
+
+export interface PendingAttachment {
+  path: string
+  name: string
+  size: number
+  /** How this file will be sent ("photo", "video", "animation", or "document"). */
+  kind: OutgoingMediaKind
+  /** Auto-detected kind, so "as file" can be toggled back. */
+  detectedKind: OutgoingMediaKind
+  width?: number
+  height?: number
+  /** Send covered by a spoiler (photos, videos, animations). */
+  spoiler?: boolean
+}
 
 export interface ComposeState {
   /** Text in the message box (markdown). */
@@ -9,6 +23,8 @@ export interface ComposeState {
   replyTo?: MessageId
   /** Message being edited; the box holds its text. */
   editing?: MessageId
+  /** Files staged to send with the next Enter (with the box's text as caption). */
+  attachments: PendingAttachment[]
   /** Text to put in the box. The composer applies it whenever `seq` changes. */
   load: { text: string; seq: number }
   /** Messages whose spoilers were revealed (click, or "Reveal spoilers" in the menu). */
@@ -20,7 +36,7 @@ export interface ComposeState {
  * and the text (mirrored from the textarea so drafts and shortcuts can read it).
  */
 export function createComposeStore() {
-  const [state, setState] = createStore<ComposeState>({ text: "", load: { text: "", seq: 0 }, revealed: {} })
+  const [state, setState] = createStore<ComposeState>({ text: "", attachments: [], load: { text: "", seq: 0 }, revealed: {} })
   // What was in the box before editing started, restored when the edit is cancelled or sent.
   let beforeEdit: { text: string; replyTo?: MessageId } | undefined
 
@@ -40,8 +56,31 @@ export function createComposeStore() {
     },
     edit(id: MessageId, markdown: string) {
       if (state.editing === undefined) beforeEdit = { text: state.text, replyTo: state.replyTo }
-      setState({ editing: id, replyTo: undefined, selected: undefined })
+      setState({ editing: id, replyTo: undefined, selected: undefined, attachments: [] })
       compose.setText(markdown)
+    },
+    attach(item: PendingAttachment) {
+      if (state.editing !== undefined) compose.cancelEdit()
+      setState("attachments", (prev) => [...prev, item])
+    },
+    removeAttachment(index: number) {
+      setState("attachments", (prev) => prev.filter((_, i) => i !== index))
+    },
+    toggleAttachmentAsFile(index: number) {
+      setState("attachments", index, (a) => {
+        if (!a || a.detectedKind === "document") return a
+        const kind: OutgoingMediaKind = a.kind === "document" ? a.detectedKind : "document"
+        return { ...a, kind, spoiler: kind === "document" ? undefined : a.spoiler }
+      })
+    },
+    toggleAttachmentSpoiler(index: number) {
+      setState("attachments", index, (a) => {
+        if (!a || a.kind === "document") return a
+        return { ...a, spoiler: !a.spoiler }
+      })
+    },
+    clearAttachments() {
+      setState("attachments", [])
     },
     cancelEdit() {
       const restore = beforeEdit ?? { text: "" }
@@ -49,25 +88,26 @@ export function createComposeStore() {
       setState({ editing: undefined, replyTo: restore.replyTo })
       compose.setText(restore.text)
     },
-    /** Esc: drop the selection, else the edit, else the reply. False if there was nothing to cancel. */
+    /** Esc: drop the selection, else the edit, else the reply, else staged attachments. */
     cancel(): boolean {
       if (state.selected !== undefined) setState("selected", undefined)
       else if (state.editing !== undefined) compose.cancelEdit()
       else if (state.replyTo !== undefined) setState("replyTo", undefined)
+      else if (state.attachments.length > 0) setState("attachments", [])
       else return false
       return true
     },
-    canCancel: () => state.selected !== undefined || state.editing !== undefined || state.replyTo !== undefined,
-    /** After sending: empty box, no reply. */
+    canCancel: () => state.selected !== undefined || state.editing !== undefined || state.replyTo !== undefined || state.attachments.length > 0,
+    /** After sending: empty box, no reply, no staged attachments. */
     sent() {
       beforeEdit = undefined
-      setState({ editing: undefined, replyTo: undefined, selected: undefined })
+      setState({ editing: undefined, replyTo: undefined, selected: undefined, attachments: [] })
       compose.setText("")
     },
     /** Another chat opened: start from its draft. */
     reset(text: string, replyTo?: MessageId) {
       beforeEdit = undefined
-      setState({ editing: undefined, selected: undefined, replyTo, revealed: {} })
+      setState({ editing: undefined, selected: undefined, replyTo, attachments: [], revealed: {} })
       compose.setText(text)
     },
   }

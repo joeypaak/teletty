@@ -6,9 +6,8 @@ import type { UiStore } from "../state/ui"
 import { ellipsize } from "./format"
 import { Menu, type MenuItem } from "./menu"
 import { resolveTheme, useTheme } from "./theme"
-import type { Wallpaper } from "./wallpapers"
 
-export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore; wallpapers: Wallpaper[] }) {
+export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore }) {
   const theme = useTheme()
   const dims = useTerminalDimensions()
   const { prefs, update } = props.store
@@ -26,10 +25,7 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
       placement: "center", title, width: 44,
       render: () => (
         <box gap={1}>
-          <box flexDirection="row" justifyContent="space-between">
-            <text fg={theme().accent} onMouseDown={() => close()}>← Settings</text>
-            <text fg={theme().muted}>{title === "Wallpaper" ? "For bubbles" : ""}</text>
-          </box>
+          <text fg={theme().accent} onMouseDown={() => close()}>← Settings</text>
           <Menu items={items} maxRows={12} initialIndex={selected} onClose={() => close()} />
           <Show when={notes[title]}>
             {(note: () => string) => <text fg={theme().muted}>{note()}</text>}
@@ -60,12 +56,9 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
     return [t.bg, t.text, t.accent, t.code, t.success]
   }
   const syntaxLabel = (mode: SyntaxMode) => ({ off: "Off", bundled: "Bundled only", extended: "Extended" })[mode]
-  const wallpapers = [...new Set(["none", ...props.wallpapers.map(w => w.name)])]
   const items = (): MenuItem[] => [
     setting("Theme", prefs.theme ?? config.theme, themes, theme => update({ theme }), themeLabel, palette),
     setting("Message layout", prefs.messageLayout, ["list", "bubbles"], messageLayout => update({ messageLayout })),
-    setting("Wallpaper", prefs.wallpaper, wallpapers, wallpaper =>
-      update(wallpaper === "none" ? { wallpaper } : { wallpaper, messageLayout: "bubbles" })),
     setting("Profile pictures", prefs.avatars ?? config.chat.avatars, ["auto", "photos", "initials", "off"], avatars => update({ avatars })),
     setting("Media", prefs.images ?? config.media.images, ["inline", "cards"], images => update({ images })),
     setting("Syntax highlighting", prefs.syntax ?? config.chat.syntax, syntaxModes, syntax => update({ syntax }), syntaxLabel),

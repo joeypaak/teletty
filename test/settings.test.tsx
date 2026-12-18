@@ -97,9 +97,6 @@ test("a narrow settings dialog returns from a choice with the back arrow", async
   await click("← Settings")
   expect(s.captureCharFrame()).toContain("Message layout")
   expect(app.saved).toHaveLength(0)
-  await click("Wallpaper")
-  await click("Dots")
-  expect(app.saved.at(-1)).toMatchObject({ wallpaper: "dots", messageLayout: "bubbles" })
 })
 
 test("custom themes recolor the open settings dialog immediately", async () => {

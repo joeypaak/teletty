@@ -4,8 +4,8 @@ import { createStore } from "solid-js/store"
 import { syntaxModes, type ArchiveMode, type AvatarMode, type Config, type ImageMode, type MessageLayout, type SyntaxMode } from "../config/config"
 
 /**
- * Choices made inside the app (toggle the sidebar, drag its edge, switch to bubbles,
- * pick a wallpaper). They're remembered in `preferences.json` and override the
+ * Choices made inside the app (toggle the sidebar, drag its edge, switch to bubbles).
+ * They're remembered in `preferences.json` and override the
  * defaults from config.toml, which teletty never rewrites.
  */
 export interface Prefs {
@@ -17,7 +17,6 @@ export interface Prefs {
   sidebarVisible: boolean
   sidebarWidth: number
   messageLayout: MessageLayout
-  wallpaper: string
   /** The archive row at the top of the chat list. */
   archive: ArchiveMode
 }
@@ -29,7 +28,6 @@ export const prefsFromConfig = (config: Config): Prefs => ({
   sidebarVisible: config.layout.sidebar,
   sidebarWidth: config.layout.chatListWidth,
   messageLayout: config.chat.layout,
-  wallpaper: config.chat.wallpaper,
   archive: config.chatList.archive,
 })
 
@@ -45,7 +43,6 @@ export function mergePrefs(defaults: Prefs, saved: unknown): Prefs {
   if (typeof s.sidebarVisible === "boolean") p.sidebarVisible = s.sidebarVisible
   if (typeof s.sidebarWidth === "number" && s.sidebarWidth >= SIDEBAR_MIN && s.sidebarWidth <= SIDEBAR_MAX) p.sidebarWidth = Math.round(s.sidebarWidth)
   if (s.messageLayout === "list" || s.messageLayout === "bubbles") p.messageLayout = s.messageLayout
-  if (typeof s.wallpaper === "string" && s.wallpaper) p.wallpaper = s.wallpaper
   if (s.archive === "collapsed" || s.archive === "expanded" || s.archive === "hidden") p.archive = s.archive
   return p
 }

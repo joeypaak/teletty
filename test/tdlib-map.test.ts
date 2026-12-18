@@ -190,3 +190,59 @@ test("group bot commands include the username and skip ephemeral actions", () =>
   expect(mapBotCommands(commands, "examplebot")).toEqual([{ command: "/start@examplebot", description: "Get started" }])
   expect(mapBotCommands(commands)).toEqual([{ command: "/start", description: "Get started" }])
 })
+
+test("marked-unread and notification updates patch the chat", () => {
+  expect(translateUpdate({ _: "updateChatIsMarkedAsUnread", chat_id: 11, is_marked_as_unread: true })).toEqual([
+    { type: "chatPatch", chatId: 11, patch: { markedUnread: true } },
+  ])
+  expect(
+    translateUpdate({
+      _: "updateChatNotificationSettings",
+      chat_id: 11,
+      notification_settings: { mute_for: 2147483647 } as Td.chatNotificationSettings,
+    }),
+  ).toEqual([{ type: "chatPatch", chatId: 11, patch: { muted: true } }])
+})
+
+test("chat permissions and member status map send-message permission", () => {
+  expect(
+    translateUpdate({
+      _: "updateChatPermissions",
+      chat_id: 12,
+      permissions: { can_send_basic_messages: false } as Td.chatPermissions,
+    }),
+  ).toEqual([{ type: "chatPatch", chatId: 12, patch: { canSendMessages: false } }])
+
+  expect(
+    translateUpdate({
+      _: "updateSupergroup",
+      supergroup: {
+        id: 77,
+        is_forum: false,
+        is_channel: true,
+        is_broadcast_group: false,
+        status: { _: "chatMemberStatusMember" },
+      } as Td.supergroup,
+    }),
+  ).toContainEqual({ type: "memberCanSend", scope: "supergroup", id: 77, canSend: false })
+
+  expect(
+    translateUpdate({
+      _: "updateSupergroup",
+      supergroup: {
+        id: 78,
+        is_forum: false,
+        is_channel: true,
+        is_broadcast_group: false,
+        status: { _: "chatMemberStatusAdministrator", can_be_edited: false, rights: { can_post_messages: true } },
+      } as Td.supergroup,
+    }),
+  ).toContainEqual({ type: "memberCanSend", scope: "supergroup", id: 78, canSend: true })
+
+  expect(
+    translateUpdate({
+      _: "updateBasicGroup",
+      basic_group: { id: 55, status: { _: "chatMemberStatusLeft" } } as Td.basicGroup,
+    }),
+  ).toEqual([{ type: "memberCanSend", scope: "basicGroup", id: 55, canSend: false }])
+})

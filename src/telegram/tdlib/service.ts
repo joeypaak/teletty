@@ -6,7 +6,7 @@ import * as tdl from "tdl"
 import type * as Td from "tdlib-types"
 import { getTdjson } from "prebuilt-tdlib"
 import type { Logger } from "../../log"
-import type { Topic, ChatId, ChatListRef, FormattedText, Message, MessageId, TelegramEvent, TelegramService } from "../types"
+import type { Topic, ChatId, ChatListRef, ChatProfile, FormattedText, Message, MessageId, OutgoingMedia, ProfileMember, SharedMediaTab, TelegramEvent, TelegramService } from "../types"
 import { toMarkdown } from "../text"
 import { mapBotCommands, mapDraft, mapActions, mapFile, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
 
@@ -290,6 +290,69 @@ export class TdlibService implements TelegramService {
     })
   }
 
+  private inputMedia(item: OutgoingMedia, caption?: Td.formattedText$Input): Td.InputMessageContent$Input {
+    const file: Td.inputFileLocal$Input = { _: "inputFileLocal", path: item.path }
+    switch (item.kind) {
+      case "photo":
+        return {
+          _: "inputMessagePhoto",
+          photo: { _: "inputPhoto", photo: file, width: item.width, height: item.height },
+          caption,
+          has_spoiler: item.spoiler,
+        }
+      case "video":
+        return {
+          _: "inputMessageVideo",
+          video: { _: "inputVideo", video: file, width: item.width, height: item.height, supports_streaming: true },
+          caption,
+          has_spoiler: item.spoiler,
+        }
+      case "animation":
+        return {
+          _: "inputMessageAnimation",
+          animation: { _: "inputAnimation", animation: file, width: item.width, height: item.height },
+          caption,
+          has_spoiler: item.spoiler,
+        }
+      case "document":
+        return {
+          _: "inputMessageDocument",
+          document: { _: "inputDocument", document: file, disable_content_type_detection: true },
+          caption,
+        }
+    }
+  }
+
+  async sendMedia(chatId: ChatId, items: OutgoingMedia[], caption?: string, replyTo?: MessageId, topicId?: number) {
+    if (items.length === 0) return
+    const topic = topicId ? { _: "messageTopicForum" as const, forum_topic_id: topicId } : undefined
+    const reply = replyTo ? { _: "inputMessageReplyToMessage" as const, message_id: replyTo } : undefined
+    const cap = caption?.trim() ? this.markdown(caption.trim()) : undefined
+
+    const visualAlbum = items.length > 1 && items.length <= 10 && items.every((i) => i.kind === "photo" || i.kind === "video")
+    const docAlbum = items.length > 1 && items.length <= 10 && items.every((i) => i.kind === "document")
+    if (visualAlbum || docAlbum) {
+      await this.td.invoke({
+        _: "sendMessageAlbum",
+        chat_id: chatId,
+        topic_id: topic,
+        reply_to: reply,
+        input_message_contents: items.map((item, idx) => this.inputMedia(item, idx === 0 ? cap : undefined)),
+      })
+    } else {
+      for (let idx = 0; idx < items.length; idx++) {
+        await this.td.invoke({
+          _: "sendMessage",
+          chat_id: chatId,
+          topic_id: topic,
+          reply_to: idx === 0 ? reply : undefined,
+          input_message_content: this.inputMedia(items[idx]!, idx === 0 ? cap : undefined),
+        })
+      }
+    }
+    if (cap || replyTo) await this.setDraft(chatId, "", undefined, topicId)
+  }
+
   async editText(chatId: ChatId, messageId: MessageId, text: string) {
     await this.td.invoke({
       _: "editMessageText",
@@ -373,6 +436,194 @@ export class TdlibService implements TelegramService {
   /** TDLib's own garbage collector: by size only (no age limit), never thumbnails or profile photos. */
   async trimCache(bytes: number) {
     await this.td.invoke({ _: "optimizeStorage", size: bytes, ttl: 365 * 24 * 3600, count: -1, immunity_delay: -1, return_deleted_file_statistics: true, chat_limit: 0 })
+  }
+
+  async pinChat(chatId: ChatId, list: ChatListRef, pinned: boolean) {
+    await this.td.invoke({ _: "toggleChatIsPinned", chat_list: toTdChatList(list), chat_id: chatId, is_pinned: pinned })
+  }
+
+  async archiveChat(chatId: ChatId, archived: boolean) {
+    await this.td.invoke({ _: "addChatToList", chat_id: chatId, chat_list: archived ? { _: "chatListArchive" } : { _: "chatListMain" } })
+  }
+
+  async markChatRead(chatId: ChatId, read: boolean, lastMessageId?: MessageId) {
+    await this.td.invoke({ _: "toggleChatIsMarkedAsUnread", chat_id: chatId, is_marked_as_unread: !read })
+    if (read && lastMessageId) {
+      await this.td.invoke({ _: "viewMessages", chat_id: chatId, message_ids: [lastMessageId], force_read: true })
+    }
+  }
+
+  async muteChat(chatId: ChatId, muted: boolean) {
+    await this.td.invoke({
+      _: "setChatNotificationSettings",
+      chat_id: chatId,
+      notification_settings: {
+        _: "chatNotificationSettings",
+        use_default_mute_for: false,
+        mute_for: muted ? 2147483647 : 0,
+        use_default_sound: true,
+        sound_id: "0",
+        use_default_show_preview: true,
+        show_preview: true,
+        use_default_mute_stories: true,
+        mute_stories: false,
+        use_default_story_sound: true,
+        story_sound_id: "0",
+        use_default_show_story_poster: true,
+        show_story_poster: true,
+        use_default_disable_pinned_message_notifications: true,
+        disable_pinned_message_notifications: false,
+        use_default_disable_mention_notifications: true,
+        disable_mention_notifications: false,
+      },
+    })
+  }
+
+  async leaveChat(chatId: ChatId) {
+    await this.td.invoke({ _: "leaveChat", chat_id: chatId })
+  }
+
+  private userStatus(status: Td.UserStatus, userId: number, type: Td.UserType): string {
+    if (userId === 777000) return "service notifications"
+    if (type._ === "userTypeBot") return "bot"
+    switch (status._) {
+      case "userStatusOnline": return "online"
+      case "userStatusRecently": return "last seen recently"
+      case "userStatusLastWeek": return "last seen within a week"
+      case "userStatusLastMonth": return "last seen within a month"
+      case "userStatusOffline": {
+        const d = new Date(status.was_online * 1000)
+        return `last seen ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+      }
+      default: return "offline"
+    }
+  }
+
+  private async mapMember(m: Td.chatMember): Promise<ProfileMember | undefined> {
+    if (m.member_id._ !== "messageSenderUser") return undefined
+    const uid = m.member_id.user_id
+    const role: ProfileMember["role"] =
+      m.status._ === "chatMemberStatusCreator" ? "owner" : m.status._ === "chatMemberStatusAdministrator" ? "admin" : undefined
+    try {
+      const u = await this.td.invoke({ _: "getUser", user_id: uid })
+      const name = [u.first_name, u.last_name].filter(Boolean).join(" ") || u.usernames?.active_usernames[0] || `User ${uid}`
+      return {
+        userId: uid,
+        name,
+        status: this.userStatus(u.status, u.id, u.type),
+        role,
+        photo: u.profile_photo ? { fileId: u.profile_photo.small.id, minithumbnail: u.profile_photo.minithumbnail?.data } : undefined,
+      }
+    } catch {
+      return { userId: uid, name: `User ${uid}`, role }
+    }
+  }
+
+  async getUserProfile(userId: number, chatId?: ChatId): Promise<ChatProfile> {
+    const [u, full] = await Promise.all([
+      this.td.invoke({ _: "getUser", user_id: userId }),
+      this.td.invoke({ _: "getUserFullInfo", user_id: userId }),
+    ])
+    const title = [u.first_name, u.last_name].filter(Boolean).join(" ") || `User ${userId}`
+    const username = u.usernames?.active_usernames[0]
+    return {
+      chatId,
+      userId,
+      title,
+      kind: "private",
+      subtitle: this.userStatus(u.status, u.id, u.type),
+      verified: !!u.verification_status?.is_verified,
+      photo: u.profile_photo ? { fileId: u.profile_photo.small.id, minithumbnail: u.profile_photo.minithumbnail?.data } : undefined,
+      bio: full.bio?.text || undefined,
+      username: username || undefined,
+      phone: u.phone_number ? `+${u.phone_number.replace(/^\+/, "")}` : undefined,
+    }
+  }
+
+  async getChatProfile(chatId: ChatId): Promise<ChatProfile> {
+    const chat = await this.td.invoke({ _: "getChat", chat_id: chatId })
+    const photo = chat.photo ? { fileId: chat.photo.small.id, minithumbnail: chat.photo.minithumbnail?.data } : undefined
+    if (chat.type._ === "chatTypePrivate") {
+      return this.getUserProfile(chat.type.user_id, chatId)
+    }
+    if (chat.type._ === "chatTypeBasicGroup") {
+      const [bg, full] = await Promise.all([
+        this.td.invoke({ _: "getBasicGroup", basic_group_id: chat.type.basic_group_id }),
+        this.td.invoke({ _: "getBasicGroupFullInfo", basic_group_id: chat.type.basic_group_id }),
+      ])
+      const members = (await Promise.all(full.members.slice(0, 50).map((m) => this.mapMember(m)))).filter(
+        (m): m is ProfileMember => !!m,
+      )
+      return {
+        chatId,
+        title: chat.title,
+        kind: "group",
+        subtitle: `${bg.member_count} ${bg.member_count === 1 ? "member" : "members"}`,
+        photo,
+        bio: full.description || undefined,
+        inviteLink: full.invite_link?.invite_link || undefined,
+        memberCount: bg.member_count,
+        members,
+        canLeave: true,
+      }
+    }
+    if (chat.type._ === "chatTypeSupergroup") {
+      const [sg, full] = await Promise.all([
+        this.td.invoke({ _: "getSupergroup", supergroup_id: chat.type.supergroup_id }),
+        this.td.invoke({ _: "getSupergroupFullInfo", supergroup_id: chat.type.supergroup_id }),
+      ])
+      const count = full.member_count || sg.member_count
+      const unit = sg.is_channel ? (count === 1 ? "subscriber" : "subscribers") : count === 1 ? "member" : "members"
+      let members: ProfileMember[] | undefined
+      if (!sg.is_channel && full.can_get_members) {
+        try {
+          const res = await this.td.invoke({
+            _: "getSupergroupMembers",
+            supergroup_id: chat.type.supergroup_id,
+            filter: { _: "supergroupMembersFilterRecent" },
+            offset: 0,
+            limit: 50,
+          })
+          members = (await Promise.all(res.members.map((m) => this.mapMember(m)))).filter((m): m is ProfileMember => !!m)
+        } catch {
+          // No member-list permission.
+        }
+      }
+      return {
+        chatId,
+        title: chat.title,
+        kind: sg.is_channel ? "channel" : "supergroup",
+        subtitle: count > 0 ? `${count} ${unit}` : sg.is_channel ? "channel" : "group",
+        verified: !!sg.verification_status?.is_verified,
+        photo,
+        bio: full.description || undefined,
+        username: sg.usernames?.active_usernames[0] || undefined,
+        inviteLink: full.invite_link?.invite_link || undefined,
+        memberCount: count || undefined,
+        members,
+        canLeave: true,
+      }
+    }
+    return { chatId, title: chat.title, kind: "secret", subtitle: "secret chat", photo }
+  }
+
+  async getSharedMedia(chatId: ChatId, tab: SharedMediaTab): Promise<Message[]> {
+    const filter: Td.SearchMessagesFilter$Input =
+      tab === "media"
+        ? { _: "searchMessagesFilterPhotoAndVideo" }
+        : tab === "links"
+          ? { _: "searchMessagesFilterUrl" }
+          : { _: "searchMessagesFilterDocument" }
+    const res = await this.td.invoke({
+      _: "searchChatMessages",
+      chat_id: chatId,
+      query: "",
+      from_message_id: 0,
+      offset: 0,
+      limit: 30,
+      filter,
+    })
+    return res.messages.map(mapMessage)
   }
 
   async openChat(chatId: ChatId) {

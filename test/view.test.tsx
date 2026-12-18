@@ -85,7 +85,7 @@ test("Alt+Shift+→ widens the chat list", async () => {
   expect(app.prefs.prefs.sidebarWidth).toBe(start + 2)
 })
 
-test("the chat header leaves layout and wallpaper to Settings and shortcuts", async () => {
+test("the chat header leaves layout to Settings and shortcuts", async () => {
   const app = await renderApp()
   setup = app.setup
   const header = () => setup!.captureCharFrame().split("\n").slice(0, 3).join("\n")
@@ -94,13 +94,12 @@ test("the chat header leaves layout and wallpaper to Settings and shortcuts", as
   setup.mockInput.pressKey("l", { meta: true })
   await setup.waitForFrame(f => f.includes("▗▄"))
   expect(header()).not.toContain("▤ List")
-  expect(header()).not.toContain("Wallpaper")
   setup.mockInput.pressKey("l", { meta: true })
   await setup.waitForFrame(f => !f.includes("▗▄"))
 })
 
 test("bubbles: yours on the right, others on the left", async () => {
-  const app = await renderApp({ prefs: { messageLayout: "bubbles", wallpaper: "none" } })
+  const app = await renderApp({ prefs: { messageLayout: "bubbles" } })
   setup = app.setup
   await app.store.actions.selectChat(11)
   await app.store.actions.send("mine")
@@ -111,7 +110,7 @@ test("bubbles: yours on the right, others on the left", async () => {
 })
 
 test("sidebar previews and bubble timestamp placement follow edits and resizes", async () => {
-  const app = await renderApp({ width: 120, prefs: { messageLayout: "bubbles", wallpaper: "none" } })
+  const app = await renderApp({ width: 120, prefs: { messageLayout: "bubbles" } })
   setup = app.setup
   const { actions } = app.store
   await actions.selectChat(11)
@@ -128,25 +127,26 @@ test("sidebar previews and bubble timestamp placement follow edits and resizes",
   await setup.waitForFrame(f => inline.test(f))
 })
 
-test("wallpaper dialog previews live, Enter keeps, Esc reverts", async () => {
-  const app = await renderApp({ prefs: { messageLayout: "bubbles", wallpaper: "doodles" } })
+test("channels and read-only chats hide the message input box", async () => {
+  const app = await renderApp({ width: 110, height: 34 })
   setup = app.setup
-  setup.mockInput.pressKey("w", { meta: true })
-  await setup.waitForFrame((f) => f.includes("ascii-magic.com"))
-  setup.mockInput.pressKey("ARROW_DOWN") // None → doodles → dots…
-  await setup.flush()
-  expect(app.prefs.prefs.wallpaper).toBe("dots")
-  setup.mockInput.pressEscape()
-  await Bun.sleep(100)
-  await setup.waitForFrame((f) => !f.includes("ascii-magic.com"))
-  expect(app.prefs.prefs.wallpaper).toBe("doodles")
 
-  setup.mockInput.pressKey("w", { meta: true })
-  await setup.waitForFrame((f) => f.includes("ascii-magic.com"))
-  setup.mockInput.pressKey("ARROW_UP")
-  setup.mockInput.pressEnter()
-  await setup.waitForFrame((f) => !f.includes("ascii-magic.com"))
-  expect(app.saved.at(-1)?.wallpaper).toBe("none")
+  // Private chat shows the input box and Attach button.
+  expect(setup.captureCharFrame()).toContain("Write a message…")
+  expect(setup.captureCharFrame()).toContain("+ Attach")
+
+  // Channel (Old Channel, id 13) hides the input box and Attach button.
+  await app.store.actions.selectChat(13)
+  const channelFrame = await setup.waitForFrame((f) => f.includes("Old Channel") && !f.includes("Write a message…"))
+  expect(channelFrame).not.toContain("+ Attach")
+  expect(channelFrame).not.toContain("Enter send")
+
+  // Restricted group (canSendMessages: false) also hides the input box.
+  await app.store.actions.selectChat(12)
+  await setup.waitForFrame((f) => f.includes("Write a message…"))
+  app.store.dispatch({ type: "chatPatch", chatId: 12, patch: { canSendMessages: false } })
+  const restricted = await setup.waitForFrame((f) => !f.includes("Write a message…"))
+  expect(restricted).not.toContain("+ Attach")
 })
 
 test("avatars fall back to colored initials", async () => {

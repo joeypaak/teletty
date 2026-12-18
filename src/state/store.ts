@@ -1,7 +1,7 @@
 import { batch } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
 import type { Logger } from "../log"
-import type { ChatId, ChatListRef, Message, FileInfo, FormattedText, MessageActions, MessageId, TelegramEvent, TelegramService } from "../telegram/types"
+import type { ChatId, ChatListRef, ChatProfile, Message, FileInfo, FormattedText, MessageActions, MessageId, OutgoingMedia, SharedMediaTab, TelegramEvent, TelegramService } from "../telegram/types"
 import { findMessage, initialTelegramState, listKey, messageKey, reduce } from "./reducer"
 import { chatsInList } from "./selectors"
 
@@ -219,6 +219,13 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       await attempt("send the message", () => telegram.sendText(chatId, trimmed, replyTo, view.topicId))
     },
 
+    /** Send one or more attachments to the open chat, with an optional markdown caption and reply. */
+    async sendMedia(items: OutgoingMedia[], caption?: string, replyTo?: MessageId) {
+      const chatId = view.selectedChatId
+      if (chatId === undefined || items.length === 0) return
+      await attempt("send the attachment", () => telegram.sendMedia(chatId, items, caption, replyTo, view.topicId))
+    },
+
     async editMessage(chatId: ChatId, messageId: MessageId, text: string) {
       if (!text.trim()) return
       await attempt("edit the message", () => telegram.editText(chatId, messageId, text.trim()))
@@ -279,6 +286,64 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
         return await telegram.searchChats(query)
       } catch (e) {
         log.warn("search failed", describe(e))
+        return []
+      }
+    },
+
+    /** Fetch recent messages for a non-marking chat preview (does not call openChat or viewMessages). */
+    async previewChat(chatId: ChatId): Promise<Message[]> {
+      try {
+        return await telegram.getHistory(chatId, 0, 25)
+      } catch (e) {
+        log.warn("preview failed", describe(e))
+        return tg.messages[chatId] ?? []
+      }
+    },
+
+    pinChat(chatId: ChatId, list: ChatListRef, pinned: boolean) {
+      return attempt(pinned ? "pin chat" : "unpin chat", () => telegram.pinChat(chatId, list, pinned))
+    },
+
+    archiveChat(chatId: ChatId, archived: boolean) {
+      return attempt(archived ? "archive chat" : "unarchive chat", () => telegram.archiveChat(chatId, archived))
+    },
+
+    markChatRead(chatId: ChatId, read: boolean) {
+      const last = tg.chats[chatId]?.lastMessage?.id
+      return attempt(read ? "mark chat as read" : "mark chat as unread", () => telegram.markChatRead(chatId, read, last))
+    },
+
+    muteChat(chatId: ChatId, muted: boolean) {
+      return attempt(muted ? "mute chat" : "unmute chat", () => telegram.muteChat(chatId, muted))
+    },
+
+    leaveChat(chatId: ChatId) {
+      return attempt("leave chat", () => telegram.leaveChat(chatId))
+    },
+
+    async chatProfile(chatId: ChatId): Promise<ChatProfile | undefined> {
+      try {
+        return await telegram.getChatProfile(chatId)
+      } catch (e) {
+        log.warn("profile load failed", describe(e))
+        return undefined
+      }
+    },
+
+    async userProfile(userId: number): Promise<ChatProfile | undefined> {
+      try {
+        return await telegram.getUserProfile(userId)
+      } catch (e) {
+        log.warn("user profile load failed", describe(e))
+        return undefined
+      }
+    },
+
+    async sharedMedia(chatId: ChatId, tab: SharedMediaTab): Promise<Message[]> {
+      try {
+        return await telegram.getSharedMedia(chatId, tab)
+      } catch (e) {
+        log.warn("shared media load failed", describe(e))
         return []
       }
     },

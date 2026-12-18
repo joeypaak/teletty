@@ -4,7 +4,7 @@ import { createMemo, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { findMessage, type TelegramState } from "../state/reducer"
 import { albumAt, contentText, continues, displayName, messagePreview, originName } from "../state/selectors"
 import { splitBlocks } from "../telegram/text"
-import type { Chat, FormattedText, Media, Message, MessageId } from "../telegram/types"
+import type { Chat, FormattedText, Media, Message, MessageId, MessageSender } from "../telegram/types"
 import { Avatar, AVATAR, type AvatarDisplay } from "./avatar"
 import { barBorder } from "./borders"
 import { clock, ellipsize } from "./format"
@@ -36,6 +36,8 @@ export interface MessagesProps {
   onCancelDownload: (fileId: number) => void
   /** Click on a reply's quote: go to the original message. */
   onJump: (chatId: number, id: MessageId) => void
+  /** Click on a message sender's avatar or name: open their profile. */
+  onOpenSender?: (sender: MessageSender) => void
 }
 
 const mediaContext = (props: MessagesProps): MediaContext => ({
@@ -166,11 +168,21 @@ function wire(m: Message, props: MessagesProps, album: () => Message[] | undefin
 }
 
 /** Avatar for a group sender, or a blank of the same size to keep blocks aligned. */
-function SenderAvatar(props: { m: Message; tg: TelegramState; show: boolean; display: AvatarDisplay; onNeedFile: (id: number) => void }) {
+function SenderAvatar(props: { m: Message; tg: TelegramState; show: boolean; display: AvatarDisplay; onNeedFile: (id: number) => void; onClick?: () => void }) {
   const photo = () => (props.m.sender.kind === "user" ? props.tg.users[props.m.sender.id]?.photo : props.tg.chats[props.m.sender.id]?.photo)
   return (
     <Show when={props.show} fallback={<box width={AVATAR.width} flexShrink={0} />}>
-      <Avatar id={props.m.sender.id} title={displayName(props.tg, props.m.sender)} photo={photo()} tg={props.tg} display={props.display} onNeedFile={props.onNeedFile} />
+      <box
+        flexShrink={0}
+        onMouseDown={(e) => {
+          if (e.button === 0 && props.onClick) {
+            e.stopPropagation()
+            props.onClick()
+          }
+        }}
+      >
+        <Avatar id={props.m.sender.id} title={displayName(props.tg, props.m.sender)} photo={photo()} tg={props.tg} display={props.display} onNeedFile={props.onNeedFile} />
+      </box>
     </Show>
   )
 }
@@ -197,7 +209,7 @@ export function MessageList(props: MessagesProps) {
           <Show when={album()?.length !== 0}>
           <box ref={w.ref} onMouseDown={w.onMouseDown} flexDirection="row" gap={1} flexShrink={0} marginTop={first() ? 1 : 0}>
             <Show when={withAvatars()}>
-              <SenderAvatar m={m} tg={props.tg} show={first()} display={props.avatars} onNeedFile={props.onNeedFile} />
+              <SenderAvatar m={m} tg={props.tg} show={first()} display={props.avatars} onNeedFile={props.onNeedFile} onClick={props.onOpenSender ? () => props.onOpenSender?.(m.sender) : undefined} />
             </Show>
             <box
               flexDirection="column"
@@ -211,7 +223,15 @@ export function MessageList(props: MessagesProps) {
             >
               <Show when={first()}>
                 <box flexDirection="row" gap={2}>
-                  <text fg={m.outgoing ? theme().outgoing : isGroup(props.chat) ? peerColor(m.sender.id) : theme().text}>
+                  <text
+                    fg={m.outgoing ? theme().outgoing : isGroup(props.chat) ? peerColor(m.sender.id) : theme().text}
+                    onMouseDown={(e) => {
+                      if (e.button === 0 && props.onOpenSender) {
+                        e.stopPropagation()
+                        props.onOpenSender(m.sender)
+                      }
+                    }}
+                  >
                     <b>{displayName(props.tg, m.sender)}</b>
                   </text>
                   <text fg={st().failed ? theme().error : theme().faint}>{st().text}</text>
@@ -303,13 +323,21 @@ export function MessageBubbles(props: MessagesProps) {
             backgroundColor={props.selected === m.id ? theme().surfaceHigh : undefined}
           >
             <Show when={withAvatars() && !m.outgoing}>
-              <SenderAvatar m={m} tg={props.tg} show={last()} display={props.avatars} onNeedFile={props.onNeedFile} />
+              <SenderAvatar m={m} tg={props.tg} show={last()} display={props.avatars} onNeedFile={props.onNeedFile} onClick={props.onOpenSender ? () => props.onOpenSender?.(m.sender) : undefined} />
             </Show>
             <box flexDirection="column" maxWidth={maxText() + 4} flexShrink={1}>
               <box height={1} border={["top", "left", "right"]} customBorderChars={bubbleTop} borderColor={bg()} />
               <box backgroundColor={bg()} paddingLeft={2} paddingRight={2} flexDirection="column">
                 <Show when={showName()}>
-                  <text fg={peerColor(m.sender.id)}>
+                  <text
+                    fg={peerColor(m.sender.id)}
+                    onMouseDown={(e) => {
+                      if (e.button === 0 && props.onOpenSender) {
+                        e.stopPropagation()
+                        props.onOpenSender(m.sender)
+                      }
+                    }}
+                  >
                     <b>{displayName(props.tg, m.sender)}</b>
                   </text>
                 </Show>

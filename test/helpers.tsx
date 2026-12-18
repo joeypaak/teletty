@@ -12,13 +12,12 @@ import { createSyntax } from "../src/syntax/syntax"
 import type { ExtendedGrammar } from "../src/syntax/catalog"
 import { DemoService, type DemoOptions } from "../src/telegram/demo"
 import { resolveBindings } from "../src/ui/keys"
-import { builtinWallpapers } from "../src/ui/wallpapers"
 
 export type Setup = Awaited<ReturnType<typeof testRender>>
 
 /** Render the whole app on demo data. Timers for toasts are captured, not run. */
 export async function renderApp(
-  opts: { kittyKeyboard?: boolean; config?: Config; prefs?: Partial<Prefs>; warnings?: string[]; width?: number; height?: number; demo?: DemoOptions; downloadsDir?: string; fetch?: (url: string) => Promise<Response>; extended?: ExtendedGrammar[] } = {},
+  opts: { kittyKeyboard?: boolean; config?: Config; prefs?: Partial<Prefs>; warnings?: string[]; width?: number; height?: number; demo?: DemoOptions; downloadsDir?: string; attachDir?: string; readImageClipboard?: () => Promise<Uint8Array | null>; fetch?: (url: string) => Promise<Response>; extended?: ExtendedGrammar[] } = {},
 ) {
   const config = opts.config ?? defaultConfig()
   const saved: Prefs[] = []
@@ -50,13 +49,13 @@ export async function renderApp(
         ui={ui}
         config={config}
         prefs={prefs}
-        wallpapers={builtinWallpapers}
-        wallpaperDir="/tmp/teletty-test-wallpapers"
         keys={resolveBindings(config.keys).keys}
         warnings={opts.warnings ?? []}
         onQuit={() => quit.called++}
         onOpenUrl={(url) => opened.push(url) > 0}
         imageClipboard={async png => { images.push(png) }}
+        readImageClipboard={opts.readImageClipboard}
+        attachDir={opts.attachDir}
         clipboard={(text) => copied.push(text) > 0}
         downloadsDir={opts.downloadsDir ?? "/nonexistent/teletty-test-downloads"}
         syntax={syntax}

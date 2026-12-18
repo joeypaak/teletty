@@ -17,7 +17,6 @@ import { DemoService } from "./telegram/demo"
 import { TdlibService } from "./telegram/tdlib/service"
 import type { TelegramService } from "./telegram/types"
 import { resolveBindings } from "./ui/keys"
-import { builtinWallpapers, loadUserWallpapers } from "./ui/wallpapers"
 
 const args = new Set(process.argv.slice(2))
 if (args.has("--version")) {
@@ -35,9 +34,6 @@ log.info(`teletty ${pkg.version} starting`)
 const { config, warnings } = await loadConfig(paths.configFile)
 const bindings = resolveBindings(config.keys)
 warnings.push(...bindings.warnings)
-const userWallpapers = loadUserWallpapers(paths.wallpaperDir)
-warnings.push(...userWallpapers.warnings)
-const wallpapers = [...builtinWallpapers, ...userWallpapers.wallpapers.filter((w) => !builtinWallpapers.some((b) => b.name === w.name))]
 const prefs = createPrefsStore(loadPrefs(paths.preferencesFile, prefsFromConfig(config)), savePrefsTo(paths.preferencesFile))
 const syntax = createSyntax({
   cacheDir: join(paths.cacheDir, "syntax"),
@@ -97,8 +93,6 @@ await render(() => (
       ui={ui}
       config={config}
       prefs={prefs}
-      wallpapers={wallpapers}
-      wallpaperDir={paths.wallpaperDir}
       keys={bindings.keys}
       warnings={warnings}
       syntax={syntax}

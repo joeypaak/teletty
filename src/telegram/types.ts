@@ -114,8 +114,15 @@ export interface Chat {
   positions: ChatPosition[]
   isForum: boolean
   groupId?: number
+  basicGroupId?: number
+  /** Whether non-admin members can send basic messages (from chat.permissions). */
+  canSendMessages?: boolean
   photo?: Photo
   draft?: Draft
+  /** Manually marked as unread even when `unreadCount` is 0. */
+  markedUnread?: boolean
+  /** Notifications are muted for this chat. */
+  muted?: boolean
 }
 
 export interface Folder {
@@ -180,6 +187,43 @@ export interface Topic {
   closed: boolean
   draft?: Draft
 }
+
+export type OutgoingMediaKind = "photo" | "video" | "animation" | "document"
+
+export interface OutgoingMedia {
+  path: string
+  kind: OutgoingMediaKind
+  width?: number
+  height?: number
+  spoiler?: boolean
+}
+
+export interface ProfileMember {
+  userId: UserId
+  name: string
+  status?: string
+  role?: "owner" | "admin"
+  photo?: Photo
+}
+
+export interface ChatProfile {
+  chatId?: ChatId
+  userId?: UserId
+  title: string
+  kind: ChatKind
+  subtitle: string
+  verified?: boolean
+  photo?: Photo
+  bio?: string
+  username?: string
+  phone?: string
+  inviteLink?: string
+  memberCount?: number
+  members?: ProfileMember[]
+  canLeave?: boolean
+}
+
+export type SharedMediaTab = "media" | "links" | "files"
 
 export interface SearchPage {
   messages: Message[]
@@ -254,6 +298,7 @@ export type ConnectionState = "waitingForNetwork" | "connectingToProxy" | "conne
 
 export type TelegramEvent =
   | { type: "forum"; groupId: number; enabled: boolean }
+  | { type: "memberCanSend"; scope: "supergroup" | "basicGroup"; id: number; canSend: boolean | "default" }
   | { type: "topics"; chatId: number; topics: Topic[] }
   | { type: "reactions"; chatId: number; messageId: number; reactions: Reaction[] }
   | { type: "auth"; state: AuthState }
@@ -310,6 +355,8 @@ export interface TelegramService {
   searchMessages(query: string, chatId?: number, offset?: string): Promise<SearchPage>
   /** Send text written in Telegram-style markdown (**bold**, __italic__, `code`, [link](url)…). */
   sendText(chatId: ChatId, text: string, replyTo?: MessageId, topicId?: number): Promise<void>
+  /** Send one attachment (or 2–10 as an album) with an optional markdown caption. */
+  sendMedia(chatId: ChatId, items: OutgoingMedia[], caption?: string, replyTo?: MessageId, topicId?: number): Promise<void>
   editText(chatId: ChatId, messageId: MessageId, text: string): Promise<void>
   deleteMessages(chatId: ChatId, messageIds: MessageId[], forEveryone: boolean): Promise<void>
   forwardMessages(toChatId: ChatId, fromChatId: ChatId, messageIds: MessageId[]): Promise<void>
@@ -331,6 +378,14 @@ export interface TelegramService {
   cancelDownload(fileId: number): Promise<void>
   /** Trim the media cache to `bytes` (least recently used first). */
   trimCache(bytes: number): Promise<void>
+  pinChat(chatId: ChatId, list: ChatListRef, pinned: boolean): Promise<void>
+  archiveChat(chatId: ChatId, archived: boolean): Promise<void>
+  markChatRead(chatId: ChatId, read: boolean, lastMessageId?: MessageId): Promise<void>
+  muteChat(chatId: ChatId, muted: boolean): Promise<void>
+  leaveChat(chatId: ChatId): Promise<void>
+  getChatProfile(chatId: ChatId): Promise<ChatProfile>
+  getUserProfile(userId: UserId): Promise<ChatProfile>
+  getSharedMedia(chatId: ChatId, tab: SharedMediaTab): Promise<Message[]>
   /** Tell the backend the chat is on screen (TDLib uses this for updates and read marking). */
   openChat(chatId: ChatId): Promise<void>
   /** Messages the user has seen on screen. Marks them read (docs/PLAN.md, Q28). */

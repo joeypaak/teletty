@@ -99,3 +99,17 @@ export function originName(state: TelegramState, origin: MessageOrigin): string 
 export function messagePreview(m: Message): string {
   return previewText({ lastMessage: m } as Chat)
 }
+
+/** Whether the current user has permission to send messages in `chat`. */
+export function canSendInChat(state: TelegramState, chat: Chat | undefined): boolean {
+  if (!chat || chat.kind === "secret") return false
+  const override =
+    chat.groupId !== undefined
+      ? state.memberCanSend[`supergroup:${chat.groupId}`]
+      : chat.basicGroupId !== undefined
+        ? state.memberCanSend[`basicGroup:${chat.basicGroupId}`]
+        : undefined
+  if (typeof override === "boolean") return override
+  if (chat.kind === "channel") return false
+  return chat.canSendMessages ?? true
+}

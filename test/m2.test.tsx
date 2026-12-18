@@ -203,7 +203,9 @@ test("the search box sits at the top of the list; typing filters it and finds pu
   setup.mockInput.pressEnter()
   await setup.waitForFrame((f) => f.includes("OpenTUI 0.9 is out.") && list(f).includes("Saved Messages"))
   expect(app.store.view.selectedChatId).toBe(20)
-  // Back in the message box: typing goes there.
+  // Public channels are read-only, so the message box is hidden; switching back to Saved Messages returns to it.
+  expect(setup.captureCharFrame()).not.toContain("Write a message…")
+  await click(setup, "Saved Messages")
   await setup.mockInput.typeText("hi")
   await setup.waitForFrame((f) => f.split("\n").some((l) => l.indexOf("┃ hi", CHAT_X - 2) >= 0))
 })

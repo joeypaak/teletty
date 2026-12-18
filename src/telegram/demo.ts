@@ -1,7 +1,8 @@
 import { messagePreview } from "../state/selectors"
+import { basename } from "node:path"
 import { fileURLToPath } from "node:url"
 import { detectUrls, parseMarkdown, toMarkdown } from "./text"
-import type { Topic, AuthState, Chat, ChatId, ChatListRef, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, TelegramEvent, TelegramService, TextEntity, User } from "./types"
+import type { Topic, AuthState, Chat, ChatId, ChatListRef, ChatProfile, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, OutgoingMedia, ProfileMember, SharedMediaTab, TelegramEvent, TelegramService, TextEntity, User } from "./types"
 
 /** Original media made for the demo with ffmpeg's generators (fractals, cellular automata). */
 const assetDir = fileURLToPath(new URL("../../assets/demo/", import.meta.url))
@@ -353,6 +354,10 @@ export class DemoService implements TelegramService {
     return this.history.get(chatId)?.find((m) => m.id === id)
   }
 
+  private nextFileId = 1000
+  private nextAlbumId = 2
+  private localFiles = new Map<number, string>()
+
   /** Text starting with "/fail" fails to send, to show how failures look. */
   async sendText(chatId: ChatId, s: string, replyTo?: MessageId, topicId?: number) {
     const m = message(this.nextId++, chatId, ME, detectUrls(parseMarkdown(s)), 0)
@@ -363,6 +368,44 @@ export class DemoService implements TelegramService {
       return
     }
     this.add(m)
+    await this.setDraft(chatId, "", undefined, topicId)
+  }
+
+  async sendMedia(chatId: ChatId, items: OutgoingMedia[], caption?: string, replyTo?: MessageId, topicId?: number) {
+    if (items.length === 0) return
+    const visualAlbum = items.length > 1 && items.length <= 10 && items.every((i) => i.kind === "photo" || i.kind === "video")
+    const docAlbum = items.length > 1 && items.length <= 10 && items.every((i) => i.kind === "document")
+    const albumId = visualAlbum || docAlbum ? `a${this.nextAlbumId++}` : undefined
+    const parsedCaption = caption?.trim() ? detectUrls(parseMarkdown(caption.trim())) : undefined
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const item = items[idx]!
+      const fileId = this.nextFileId++
+      const size = Bun.file(item.path).size
+      this.localFiles.set(fileId, item.path)
+      const fileInfo: FileInfo = { id: fileId, path: item.path, done: true, size, downloaded: size }
+      this.emit({ type: "file", file: fileInfo })
+      const ref = { id: fileId, size }
+      const fileName = basename(item.path)
+      const w = item.width ?? 640
+      const h = item.height ?? 480
+      let mediaItem: Media
+      if (item.kind === "photo") {
+        mediaItem = { kind: "photo", file: ref, preview: { file: ref, width: w, height: h }, width: w, height: h, spoiler: item.spoiler }
+      } else if (item.kind === "video") {
+        mediaItem = { kind: "video", file: ref, width: w, height: h, duration: 0, fileName, spoiler: item.spoiler }
+      } else if (item.kind === "animation") {
+        mediaItem = { kind: "animation", file: ref, width: w, height: h, duration: 0, fileName, spoiler: item.spoiler }
+      } else {
+        mediaItem = { kind: "document", file: ref, fileName }
+      }
+      const m = message(this.nextId++, chatId, ME, plain(""), 0)
+      m.content = idx === 0 && parsedCaption ? { kind: "media", media: mediaItem, caption: parsedCaption } : { kind: "media", media: mediaItem }
+      m.topicId = topicId
+      if (idx === 0 && replyTo) m.replyTo = { chatId, messageId: replyTo }
+      if (albumId) m.albumId = albumId
+      this.add(m)
+    }
     await this.setDraft(chatId, "", undefined, topicId)
   }
 
@@ -448,6 +491,13 @@ export class DemoService implements TelegramService {
 
   /** Files are on disk already; the video takes about half a second, in steps. */
   async downloadFile(fileId: number, opts: { wait?: boolean } = {}): Promise<FileInfo | undefined> {
+    const local = this.localFiles.get(fileId)
+    if (local) {
+      const size = Bun.file(local).size
+      const done: FileInfo = { id: fileId, path: local, done: true, size, downloaded: size }
+      this.emit({ type: "file", file: done })
+      return done
+    }
     const f = demoFiles[fileId]
     if (!f) return undefined
     const path = assetDir + f.name
@@ -484,6 +534,140 @@ export class DemoService implements TelegramService {
   }
 
   async trimCache() {}
+
+  async pinChat(chatId: ChatId, list: ChatListRef, pinned: boolean) {
+    const c = this.chats.find((x) => x.id === chatId)
+    if (!c) return
+    const same = (a: ChatListRef, b: ChatListRef) => a.kind === b.kind && (a.kind !== "folder" || b.kind !== "folder" || a.id === b.id)
+    const existing = c.positions.find((p) => same(p.list, list))
+    const position = existing ? { ...existing, isPinned: pinned } : { list, order: String(Date.now()), isPinned: pinned }
+    c.positions = [...c.positions.filter((p) => !same(p.list, list)), position]
+    this.emit({ type: "chatPosition", chatId, position })
+  }
+
+  async archiveChat(chatId: ChatId, archived: boolean) {
+    const c = this.chats.find((x) => x.id === chatId)
+    if (!c) return
+    const from: ChatListRef = archived ? { kind: "main" } : { kind: "archive" }
+    const to: ChatListRef = archived ? { kind: "archive" } : { kind: "main" }
+    const prev = c.positions.find((p) => p.list.kind === from.kind)
+    const order = prev?.order || String(Date.now())
+    c.positions = [...c.positions.filter((p) => p.list.kind !== "main" && p.list.kind !== "archive"), { list: to, order, isPinned: false }]
+    this.emit({ type: "chatPosition", chatId, position: { list: from, order: "0", isPinned: false } })
+    this.emit({ type: "chatPosition", chatId, position: { list: to, order, isPinned: false } })
+    this.emitUnreadChats()
+  }
+
+  async markChatRead(chatId: ChatId, read: boolean, lastMessageId?: MessageId) {
+    const c = this.chats.find((x) => x.id === chatId)
+    if (!c) return
+    if (read) {
+      const last = lastMessageId ?? this.history.get(chatId)?.at(-1)?.id ?? c.lastReadInboxId
+      c.lastReadInboxId = Math.max(c.lastReadInboxId, last)
+      c.unreadCount = 0
+      c.markedUnread = false
+      this.emit({ type: "chatPatch", chatId, patch: { unreadCount: 0, lastReadInboxId: c.lastReadInboxId, markedUnread: false } })
+    } else {
+      c.markedUnread = true
+      this.emit({ type: "chatPatch", chatId, patch: { markedUnread: true } })
+    }
+    this.emitUnreadChats()
+  }
+
+  async muteChat(chatId: ChatId, muted: boolean) {
+    const c = this.chats.find((x) => x.id === chatId)
+    if (!c) return
+    c.muted = muted
+    this.emit({ type: "chatPatch", chatId, patch: { muted } })
+  }
+
+  async leaveChat(chatId: ChatId) {
+    const c = this.chats.find((x) => x.id === chatId)
+    if (!c) return
+    const lists = c.positions.map((p) => p.list)
+    c.positions = []
+    for (const list of lists) this.emit({ type: "chatPosition", chatId, position: { list, order: "0", isPinned: false } })
+    this.emitUnreadChats()
+  }
+
+  async getUserProfile(userId: number, chatId?: ChatId): Promise<ChatProfile> {
+    const u = users.find((x) => x.id === userId)
+    const name = u ? [u.firstName, u.lastName].filter(Boolean).join(" ") : `User ${userId}`
+    const bios: Record<number, string> = {
+      1: "Building teletty — Telegram in the terminal.",
+      2: "Telegraph enthusiast & terminal UI tester.",
+      3: "Generative art and ffmpeg fractals.",
+    }
+    const statuses: Record<number, string> = {
+      1: "online",
+      2: "online",
+      3: "last seen within a week",
+    }
+    return {
+      chatId,
+      userId,
+      title: name,
+      kind: "private",
+      subtitle: statuses[userId] ?? "last seen recently",
+      username: u?.username,
+      phone: userId === 2 ? "+1 555 010 1870" : undefined,
+      bio: bios[userId],
+      photo: u?.photo,
+    }
+  }
+
+  async getChatProfile(chatId: ChatId): Promise<ChatProfile> {
+    const c = this.chats.find((x) => x.id === chatId)
+    if (!c) return { chatId, title: `Chat ${chatId}`, kind: "private", subtitle: "" }
+    if (c.kind === "private") {
+      const uid = chatId === 10 ? ME : 2
+      const p = await this.getUserProfile(uid, chatId)
+      return { ...p, title: c.title, photo: c.photo }
+    }
+    if (c.kind === "channel") {
+      return {
+        chatId,
+        title: c.title,
+        kind: "channel",
+        subtitle: chatId === 20 ? "1,240 subscribers" : "158 subscribers",
+        verified: chatId === 20,
+        photo: c.photo,
+        bio: chatId === 20 ? "Releases and news for OpenTUI." : "Updates and release notes for the community.",
+        username: chatId === 20 ? "opentui" : "oldchannel",
+        memberCount: chatId === 20 ? 1240 : 158,
+        canLeave: true,
+      }
+    }
+    const members: ProfileMember[] = [
+      { userId: 1, name: "You", status: "online", role: "owner" },
+      { userId: 2, name: "Alice Morse", status: "online", role: "admin" },
+      { userId: 3, name: "Bob", status: "last seen within a week" },
+    ]
+    return {
+      chatId,
+      title: c.title,
+      kind: c.kind,
+      subtitle: `${members.length} members`,
+      photo: c.photo,
+      bio: chatId === 15 ? "Sharing terminal-rendered photos, videos and fractals." : "teletty design & engineering discussions.",
+      memberCount: members.length,
+      members,
+      canLeave: true,
+    }
+  }
+
+  async getSharedMedia(chatId: ChatId, tab: SharedMediaTab): Promise<Message[]> {
+    const list = this.history.get(chatId) ?? []
+    return list
+      .filter((m) => {
+        if (tab === "media") return m.content.kind === "media" && (m.content.media.kind === "photo" || m.content.media.kind === "video" || m.content.media.kind === "animation")
+        if (tab === "files") return m.content.kind === "media" && (m.content.media.kind === "document" || m.content.media.kind === "audio")
+        const ft = m.content.kind === "text" ? m.content.text : m.content.kind === "media" ? m.content.caption : undefined
+        return !!ft?.entities.some((e) => e.type.kind === "url" || e.type.kind === "textUrl")
+      })
+      .reverse()
+  }
+
   async openChat() {}
   async closeChat() {}
   async close() {

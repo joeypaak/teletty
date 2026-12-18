@@ -355,6 +355,23 @@ function photoFile(p: Td.chatPhotoInfo | Td.profilePhoto | undefined): TelegramE
   return p?.small.local.is_downloading_completed ? [{ type: "file", file: mapFile(p.small) }] : []
 }
 
+function memberCanSend(status: Td.ChatMemberStatus | undefined, broadcastOnly: boolean): boolean | "default" {
+  if (!status) return broadcastOnly ? false : "default"
+  switch (status._) {
+    case "chatMemberStatusCreator":
+      return true
+    case "chatMemberStatusAdministrator":
+      return broadcastOnly ? status.rights.can_post_messages : true
+    case "chatMemberStatusRestricted":
+      return status.is_member && status.permissions.can_send_basic_messages
+    case "chatMemberStatusMember":
+      return broadcastOnly ? false : "default"
+    case "chatMemberStatusLeft":
+    case "chatMemberStatusBanned":
+      return false
+  }
+}
+
 export function mapChat(c: Td.chat): Chat {
   return {
     id: c.id,
@@ -366,8 +383,12 @@ export function mapChat(c: Td.chat): Chat {
     positions: c.positions.map(mapPosition),
     isForum: !!c.view_as_topics,
     groupId: c.type._ === "chatTypeSupergroup" ? c.type.supergroup_id : undefined,
+    basicGroupId: c.type._ === "chatTypeBasicGroup" ? c.type.basic_group_id : undefined,
+    canSendMessages: c.permissions ? c.permissions.can_send_basic_messages : undefined,
     photo: mapPhoto(c.photo),
     draft: mapDraft(c.draft_message),
+    markedUnread: c.is_marked_as_unread || undefined,
+    muted: (c.notification_settings?.mute_for ?? 0) > 0 || undefined,
   }
 }
 
@@ -446,6 +467,12 @@ export function translateUpdate(u: Td.Update): TelegramEvent[] {
       return [{ type: "chatPatch", chatId: u.chat_id, patch: { title: u.title } }]
     case "updateChatReadInbox":
       return [{ type: "chatPatch", chatId: u.chat_id, patch: { unreadCount: u.unread_count, lastReadInboxId: u.last_read_inbox_message_id } }]
+    case "updateChatIsMarkedAsUnread":
+      return [{ type: "chatPatch", chatId: u.chat_id, patch: { markedUnread: u.is_marked_as_unread } }]
+    case "updateChatNotificationSettings":
+      return [{ type: "chatPatch", chatId: u.chat_id, patch: { muted: u.notification_settings.mute_for > 0 } }]
+    case "updateChatPermissions":
+      return [{ type: "chatPatch", chatId: u.chat_id, patch: { canSendMessages: u.permissions.can_send_basic_messages } }]
     case "updateChatLastMessage":
       return [
         { type: "chatPatch", chatId: u.chat_id, patch: { lastMessage: u.last_message ? mapMessage(u.last_message) : undefined } },
@@ -460,8 +487,22 @@ export function translateUpdate(u: Td.Update): TelegramEvent[] {
       ]
     case "updateMessageSendFailed":
       return [{ type: "messageFailed", oldId: u.old_message_id, message: { ...mapMessage(u.message), failed: u.error.message } }]
-    case "updateSupergroup":
-      return [{ type: "forum", groupId: u.supergroup.id, enabled: u.supergroup.is_forum }]
+    case "updateSupergroup": {
+      const events: TelegramEvent[] = [{ type: "forum", groupId: u.supergroup.id, enabled: u.supergroup.is_forum }]
+      if (u.supergroup.status) {
+        events.push({
+          type: "memberCanSend",
+          scope: "supergroup",
+          id: u.supergroup.id,
+          canSend: memberCanSend(u.supergroup.status, u.supergroup.is_channel || u.supergroup.is_broadcast_group),
+        })
+      }
+      return events
+    }
+    case "updateBasicGroup":
+      return u.basic_group.status
+        ? [{ type: "memberCanSend", scope: "basicGroup", id: u.basic_group.id, canSend: memberCanSend(u.basic_group.status, false) }]
+        : []
     case "updateMessageInteractionInfo":
       return [{ type: "reactions", chatId: u.chat_id, messageId: u.message_id, reactions: mapReactions(u.interaction_info) }]
     case "updateMessageEdited":
