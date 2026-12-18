@@ -75,9 +75,6 @@ function SearchField(props: { box: SearchBox; width: number }) {
         backgroundColor={theme().input}
         onMouseDown={() => props.box.onFocus()}
       >
-        <text fg={props.box.focused ? theme().accent : theme().faint} flexShrink={0}>
-          ⌕
-        </text>
         <box flexGrow={1} minWidth={0}>
           <input
             value={props.box.query}
@@ -311,7 +308,7 @@ function ArchiveRow(props: SidebarProps & { archived: Chat[] }) {
         fallback={
           <>
             <text fg={theme().muted} flexGrow={1} wrapMode="none">
-              {ellipsize(`⇩  Archived chats`, inner() - 6)}
+              {ellipsize("Archived chats", inner() - 6)}
             </text>
             <Badge count={unread()} />
             <Toggle />
