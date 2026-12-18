@@ -1,0 +1,91 @@
+# teletty: product & technical plan
+
+Telegram in your terminal. Mouse-first, keyboard-complete, built on OpenTUI.
+This document records the decisions from the design grilling (Q1–Q43). Change it when a decision changes.
+
+## 1. Product
+
+| Topic | Decision |
+| --- | --- |
+| Audience (Q1) | Your daily driver first, but built as a public open-source product and a portfolio piece. |
+| Platforms (Q4) | macOS and Linux first (CI-tested, SSH works). Windows next. |
+| License (Q13) | MIT. |
+| Hosting (Q41, Q43) | Private GitHub repo on the personal account until M2 is usable, then public. Can move to an organization later with GitHub's repository transfer. |
+| Secret chats (Q32) | Not in v1. They're listed with a padlock but can't be opened. |
+
+### v1 scope (Q2)
+In: chat list with folders, archive and search; history with infinite scroll and read marking; send, reply, edit, delete and forward; reactions; media placeholders, open and download; images inside the terminal; group topics, channels and comments.
+Out of v1: desktop notifications, typing and online status, voice messages and stickers. Stickers show as their emoji and voice messages as a "▶ 0:12" card that opens the system player.
+
+## 2. Telegram layer
+
+| Topic | Decision |
+| --- | --- |
+| Engine (Q3) | **TDLib** via `tdl` + `prebuilt-tdlib`. TDLib owns sync, the local database, the chat-list order, unread counts and files. Replaces mtcute. |
+| Architecture (Q24) | TDLib updates → teletty's own domain events → the store. The UI never talks to TDLib. `DemoSource` emits the same events for `--demo` and tests. |
+| API keys (Q7, Q42) | teletty ships its own keys, overridable with `TELETTY_API_ID` / `TELETTY_API_HASH`. Keys are never committed. Release builds get them from CI secrets at build time. **Before going public, swap to keys registered on the secondary Telegram account.** Development uses `.env`. |
+| Login (Q8) | Inside the TUI. QR login by default (`@opentui/qrcode`), with phone, code and 2FA as the fallback. `src/login.ts` goes away. |
+| Accounts (Q9) | One account in v1, with data stored per account so more can be added later. |
+| Database encryption (Q15) | Random key kept in the macOS Keychain or Linux Secret Service (`Bun.secrets`). If neither is available, store unencrypted and warn. |
+| Storage (Q16) | Message database on. Media cache capped at 1 GB with least-recently-used cleanup, adjustable. |
+| Auto-download (Q17) | Thumbnails, then photos in the open chat. Video and files download on click. |
+| Read marking (Q28) | Messages are marked read as they become visible (`viewMessages`). Paused while the terminal window is unfocused. |
+| Composer markdown (Q26, Q35) | Telegram Desktop-style markdown, parsed by TDLib's `parseMarkdown`. Formatting shortcuts (Ctrl+B and so on) later. |
+| Logging (Q33) | TDLib's native logging is redirected to a file before rendering, so it never writes over the UI. Logs go to `~/.local/state/teletty/` and rotate. `--debug` raises verbosity. |
+| Shipping risk | `bun build --compile` does not embed `libtdjson` (33 MB per platform). Release archives ship it next to the binary. |
+
+## 3. UI and interaction
+
+| Topic | Decision |
+| --- | --- |
+| Input model (Q5, Q11) | Mouse first, keyboard complete. No vim modes. Telegram Desktop-style keys (Ctrl+K search, Alt+↑/↓ chats, ↑ edits your last message, Esc cancels or closes, Ctrl+↑/↓ select a message). All keys live in one table (`@opentui/keymap`) and can be overridden in TOML. A vim preset is possible later. |
+| Layout (Q6, Q23) | Adaptive. 80 columns or more: chat list (~32 columns, resizable with a draggable divider) beside the chat. Under 80: one screen at a time. |
+| Folders (Q18, Q38) | Our own tab bar above the chat list: tabs sized to their names, unread badges, scrolls sideways. Archive is a row at the top of the list that can be collapsed or hidden. |
+| Topics (Q21) | Opening a topic group shows its topic list in the chat pane. A back arrow returns to it. |
+| Message actions (Q10) | Right-click context menu, plus keyboard shortcuts on the selected message. No hover buttons. |
+| Composer (Q25) | `<textarea>` growing to about 8 lines. Enter sends, Shift+Enter adds a line (kitty keyboard protocol), Alt+Enter is the fallback. Paste supported. Drafts sync to Telegram. |
+| Message rendering (Q27, Q31) | TDLib entities → OpenTUI `StyledText` (bold, italic, underline, strikethrough, OSC 8 links). Code blocks use `<code>` with Tree-sitter highlighting. Supported kinds: text, photos, videos, files, links, replies, forwards, album grids, service messages, polls (votable), bot inline buttons, locations, contacts. |
+| Spoilers and links (Q37) | Clicking a message reveals all its spoilers. Links open with the terminal's Ctrl/Cmd-click, plus "Open link" and "Copy link" in the context menu. Per-spoiler and plain-click links later. |
+| Reactions (Q30) | Quick row plus "More…" in the context menu. Chips under messages toggle your reaction. Emoji width is measured, not guessed. |
+| Images (Q12) | `<image protocol="auto">`: Kitty, sixel, or half-block fallback. A setting switches to `[Photo …]` text cards. Clicking an image opens the system viewer. |
+| Search (Q29) | In steps: (a) chats, contacts and public usernames via Ctrl+K; (b) messages in the open chat; (c) messages across all chats. |
+| Connection and errors (Q33) | Thin top banner (Waiting for network / Connecting / Updating). Our own toasts for errors (Q38). |
+| Copying (Q34) | Mouse selection copies. Context menu has "Copy text" and "Copy link to message". Clipboard via OSC 52, so it works over SSH. |
+| Long lists (Q36) | First a limited window of about 150 rows per list using `<scrollbox>` `anchor()`. Build a full on-screen-only list only if profiling shows a need. |
+| Config (Q19) | `~/.config/teletty/config.toml` for settings, keybindings and theme. An in-app settings screen later. |
+| Themes (Q20) | Built-in dark and light themes picked automatically from `renderer.themeMode`, plus custom themes in config. Colors are named tokens so a `terminal` theme (the terminal's 16-color palette, `RGBA.fromIndex`) can be added later. |
+
+### OpenTUI first
+Use official OpenTUI components and APIs wherever they exist: `box`, `text`/`span`/`a`, `scrollbox`, `textarea`, `input`, `select`, `code`, `image`, `video`, `Portal`, `@opentui/keymap`, `@opentui/qrcode`, the clipboard API, theme mode and palette detection, selection, and `testRender`.
+
+**Built by us**, because OpenTUI has no component for these:
+
+| Size | Pieces |
+| --- | --- |
+| M | Overlay, modal and focus system; command palette; reaction picker; TDLib entities → StyledText; album grid and image viewer; TDLib native-library packaging. |
+| S | Draggable divider; click and double-click detection; context menu; folder tab bar; toasts; visible-message detection; history paging triggers; Enter/Shift+Enter bindings; title cut-off by display width; keymap TOML loader; theme tokens; file logger; snapshot tests. |
+| L, only if needed | Full on-screen-only list. |
+| Later | Per-spoiler and plain-click links (finding which word was clicked). |
+
+## 4. Quality, CI, release
+
+| Topic | Decision |
+| --- | --- |
+| Tests (Q22) | UI tests use `testRender` with `DemoSource` and never touch the network. An opt-in suite runs real TDLib against Telegram's **test servers** with test accounts, locally and nightly in CI. Never automate a real account. |
+| CI (Q40) | GitHub Actions: `bun check` and `bun test` on macOS and Linux for every push and PR. The test-server suite runs nightly. |
+| Versioning (Q40) | 0.x.y, Conventional Commits, `release-please` for the changelog and tags. |
+| Distribution (Q14) | npm (`bunx teletty`, platform TDLib picked automatically) first. Then GitHub Release archives (binary plus `libtdjson`) and a Homebrew tap, built by CI on tag. |
+
+## 5. Milestones (Q39)
+
+- **M0 Foundations:** TDLib adapter with the event store, `DemoSource` on the same events, logging and TDLib log redirect, config (TOML), theme tokens, keymap, overlay and modal system, toasts, CI.
+- **M1 Read:** QR and phone login, chat list with folder tabs and archive, chat view with infinite scroll, formatted text, read marking, adaptive layout with the divider.
+- **M2 Write:** composer, send, reply, edit, delete, forward, drafts, markdown, context menu, copying, search step (a). Daily-driver point; the repo goes public after this.
+- **M3 Media:** photos and albums in the terminal, files, video and GIFs, image viewer, download cache.
+- **M4 Rich:** reactions, polls, bot buttons, topic groups, search steps (b) and (c).
+- **M5 Ship:** npm, release archives, Homebrew, swap to the secondary account's API keys, then Windows.
+
+## 6. Before going public (checklist)
+- [ ] Register teletty's keys on the secondary Telegram account; put them in CI secrets.
+- [ ] Rename the app at my.telegram.org to "teletty".
+- [ ] Confirm the repo contains no `.env`, session or database files.
