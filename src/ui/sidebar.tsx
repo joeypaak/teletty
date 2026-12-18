@@ -3,6 +3,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js"
 import type { PrefsStore } from "../state/prefs"
 import { listKey } from "../state/reducer"
 import { chatsInList, previewText } from "../state/selectors"
+import { plainText } from "../telegram/text"
 import type { AppStore } from "../state/store"
 import type { Chat, ChatId, ConnectionState } from "../telegram/types"
 import { Avatar, AVATAR, type AvatarDisplay } from "./avatar"
@@ -121,7 +122,10 @@ function ChatRow(props: SidebarProps & { chat: Chat }) {
   const time = () => (chat.lastMessage ? listTime(chat.lastMessage.date) : "")
   const badge = () => (chat.unreadCount > 0 ? ` ${chat.unreadCount} ` : "")
   const title = () => ellipsize(chat.kind === "secret" ? `🔒 ${chat.title}` : chat.title, inner() - (time() ? time().length + 1 : 0))
-  const preview = () => ellipsize(previewText(chat), inner() - (badge() ? badge().length + 1 : 0)) || " "
+  // A draft replaces the preview, except in the chat you're typing in.
+  const draft = () => (chat.draft?.text.text && !selected() ? plainText(chat.draft.text).replace(/\s+/g, " ") : undefined)
+  const room = () => inner() - (badge() ? badge().length + 1 : 0)
+  const preview = () => ellipsize(previewText(chat), room()) || " "
   return (
     <box
       flexDirection="row"
@@ -147,9 +151,21 @@ function ChatRow(props: SidebarProps & { chat: Chat }) {
           </text>
         </box>
         <box flexDirection="row" gap={1}>
-          <text fg={selected() ? theme().selectedMuted : theme().muted} flexGrow={1} wrapMode="none">
-            {preview()}
-          </text>
+          <Show
+            when={draft()}
+            fallback={
+              <text fg={selected() ? theme().selectedMuted : theme().muted} flexGrow={1} wrapMode="none">
+                {preview()}
+              </text>
+            }
+          >
+            {(d: () => string) => (
+              <text flexGrow={1} wrapMode="none">
+                <span style={{ fg: theme().error }}>Draft: </span>
+                <span style={{ fg: theme().muted }}>{ellipsize(d(), room() - 7)}</span>
+              </text>
+            )}
+          </Show>
           <Badge count={chat.unreadCount} />
         </box>
       </box>

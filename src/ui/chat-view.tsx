@@ -1,8 +1,9 @@
 import type { Renderable, ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
+import type { ComposeStore } from "../state/compose"
 import type { PrefsStore } from "../state/prefs"
 import type { AppStore } from "../state/store"
-import type { Chat, ChatId, MessageId } from "../telegram/types"
+import type { Chat, ChatId, Message, MessageId } from "../telegram/types"
 import { Avatar, type AvatarDisplay } from "./avatar"
 import { Composer } from "./composer"
 import { chatSubtitle, ellipsize } from "./format"
@@ -50,6 +51,7 @@ export interface ChatViewProps {
   /** Columns available to the chat pane (known from the layout, so it's right on the first frame). */
   width: number
   store: AppStore
+  compose: ComposeStore
   prefs: PrefsStore
   wallpapers: Wallpaper[]
   focused: boolean
@@ -61,6 +63,8 @@ export interface ChatViewProps {
   onBack?: () => void
   onToggleSidebar: () => void
   onPickWallpaper: () => void
+  /** Right-click on a message at screen cell (x, y). */
+  onMessageMenu: (m: Message, x: number, y: number) => void
 }
 
 /** Rows from the top at which scrolling up starts loading older messages. */
@@ -121,28 +125,77 @@ export function ChatView(props: ChatViewProps) {
     onCleanup(() => el.verticalScrollBar.off("change", check))
   }
 
-  // Opening another chat starts at the newest message.
+  const compose = props.compose
+  // Opening another chat: keep what was typed as the old chat's draft, start from the new chat's
+  // draft, and show the newest messages.
   createEffect(
     on(
       () => view.selectedChatId,
-      () => scroll?.scrollTo(Infinity),
+      (next, prev) => {
+        if (prev !== undefined && compose.state.editing === undefined) void actions.saveDraft(prev, compose.state.text, compose.state.replyTo)
+        const draft = next === undefined ? undefined : tg.chats[next]?.draft
+        compose.reset(draft ? actions.toMarkdown(draft.text) : "", draft?.replyTo)
+        scroll?.scrollTo(Infinity)
+      },
+    ),
+  )
+  // Keep the message picked with Ctrl+↑/↓ in view.
+  createEffect(
+    on(
+      () => compose.state.selected,
+      (id) => {
+        const node = id === undefined ? undefined : nodes.get(id)
+        if (node && scroll) scroll.scrollChildIntoView(node, { align: "nearest", inset: 1 })
+        else if (id === undefined) scroll?.scrollTo(Infinity)
+      },
       { defer: true },
     ),
   )
+
+  const submit = (text: string) => {
+    const chatId = view.selectedChatId
+    if (chatId === undefined) return
+    const editing = compose.state.editing
+    const replyTo = compose.state.replyTo
+    compose.sent()
+    if (editing !== undefined) void actions.editMessage(chatId, editing, text)
+    else {
+      void actions.send(text, replyTo)
+      scroll?.scrollTo(Infinity)
+    }
+  }
+
+  const messageProps = (c: Chat) => ({
+    tg,
+    chat: c,
+    messages: messages(),
+    avatars: props.avatars,
+    selected: compose.state.selected,
+    revealed: (id: MessageId) => !!compose.state.revealed[id],
+    register,
+    onReveal: compose.reveal,
+    onMenu: props.onMessageMenu,
+    onNeedMessage: actions.loadMessage,
+    onNeedFile: actions.downloadFile,
+  })
   // New messages, another chat, or the window coming back into focus: look again once laid out.
   createEffect(
     on([() => messages().length, () => view.selectedChatId, () => props.windowFocused], () => scroll?.afterLayout(check)),
   )
 
+  /** Key hints under the message box, dropping the least important ones when the window is narrow. */
   const hints = () => {
     const k = (c: CommandName) => props.keys[c][0] && formatKey(props.keys[c][0])
-    return [
+    const all = [
       "Enter send",
-      k("chat.prev") && k("chat.next") && `${k("chat.prev")}${k("chat.next")!.split("+").at(-1)} chats`,
+      "Alt+Enter new line",
+      k("message.selectPrev") && `${k("message.selectPrev")} select`,
+      k("search.open") && `${k("search.open")} search`,
       k("app.help") && `${k("app.help")} help`,
-    ]
-      .filter(Boolean)
-      .join("   ")
+    ].filter((h): h is string => !!h)
+    const room = props.width - 4
+    while (all.length > 1 && all.join("   ").length > room) all.splice(all.length - 2, 1) // keep help last
+    return all.join("   ")
   }
 
   const header = (c?: Chat) => (
@@ -215,13 +268,13 @@ export function ChatView(props: ChatViewProps) {
                 scrollbarOptions={{ visible: false }}
                 contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
               >
-                <Show when={bubbles()} fallback={<MessageList tg={tg} messages={messages()} register={register} />}>
-                  <MessageBubbles tg={tg} chat={c()} messages={messages()} width={props.width - 4} register={register} />
+                <Show when={bubbles()} fallback={<MessageList {...messageProps(c())} width={props.width - 4} />}>
+                  <MessageBubbles {...messageProps(c())} width={props.width - 4} />
                 </Show>
               </scrollbox>
             </box>
             <box flexShrink={0} paddingLeft={1} paddingRight={1} paddingTop={1} flexDirection="column" backgroundColor={theme().bg}>
-              <Composer store={props.store} focused={props.focused} />
+              <Composer tg={tg} chatId={c().id} compose={compose} focused={props.focused} width={props.width - 2} onSubmit={submit} />
               <box flexDirection="row" justifyContent="flex-end" height={1} paddingRight={1}>
                 <text fg={theme().faint}>{hints()}</text>
               </box>

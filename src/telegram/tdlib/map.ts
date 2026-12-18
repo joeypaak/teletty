@@ -13,7 +13,9 @@ import type {
   FileInfo,
   FormattedText,
   Message,
+  MessageActions,
   MessageContent,
+  MessageOrigin,
   Photo,
   TelegramEvent,
   TextEntity,
@@ -140,6 +142,37 @@ export function mapContent(c: Td.MessageContent): MessageContent {
   return caption?.text ? { kind: "unsupported", label, caption } : { kind: "unsupported", label }
 }
 
+export function mapOrigin(o: Td.MessageOrigin): MessageOrigin {
+  switch (o._) {
+    case "messageOriginUser":
+      return { kind: "user", userId: o.sender_user_id }
+    case "messageOriginChat":
+      return { kind: "chat", chatId: o.sender_chat_id }
+    case "messageOriginChannel":
+      return { kind: "chat", chatId: o.chat_id }
+    case "messageOriginHiddenUser":
+      return { kind: "hidden", name: o.sender_name }
+  }
+}
+
+export function mapActions(p: Td.messageProperties): MessageActions {
+  return {
+    canReply: p.can_be_replied,
+    canEdit: p.can_be_edited,
+    canDeleteForSelf: p.can_be_deleted_only_for_self,
+    canDeleteForAll: p.can_be_deleted_for_all_users,
+    canForward: p.can_be_forwarded,
+    canGetLink: p.can_get_link,
+  }
+}
+
+export function mapDraft(d: Td.draftMessage | undefined): Chat["draft"] {
+  if (!d || d.content._ !== "draftMessageContentText") return undefined
+  const draft: NonNullable<Chat["draft"]> = { text: mapFormattedText(d.content.text) }
+  if (d.reply_to?._ === "inputMessageReplyToMessage") draft.replyTo = d.reply_to.message_id
+  return draft
+}
+
 export function mapMessage(m: Td.message): Message {
   const message: Message = {
     id: m.id,
@@ -150,6 +183,10 @@ export function mapMessage(m: Td.message): Message {
     content: mapContent(m.content),
   }
   if (m.sending_state?._ === "messageSendingStatePending") message.pending = true
+  if (m.sending_state?._ === "messageSendingStateFailed") message.failed = m.sending_state.error.message
+  if (m.reply_to?._ === "messageReplyToMessage") message.replyTo = { chatId: m.reply_to.chat_id || m.chat_id, messageId: m.reply_to.message_id }
+  if (m.forward_info) message.forwardedFrom = mapOrigin(m.forward_info.origin)
+  if (m.edit_date) message.editDate = m.edit_date
   return message
 }
 
@@ -179,6 +216,7 @@ export function mapChat(c: Td.chat): Chat {
     positions: c.positions.map(mapPosition),
     isForum: false, // needs supergroup info; arrives with topics in M4
     photo: mapPhoto(c.photo),
+    draft: mapDraft(c.draft_message),
   }
 }
 
@@ -265,7 +303,14 @@ export function translateUpdate(u: Td.Update): TelegramEvent[] {
     case "updateChatPosition":
       return [{ type: "chatPosition", chatId: u.chat_id, position: mapPosition(u.position) }]
     case "updateChatDraftMessage":
-      return u.positions.map((p) => ({ type: "chatPosition" as const, chatId: u.chat_id, position: mapPosition(p) }))
+      return [
+        { type: "chatPatch", chatId: u.chat_id, patch: { draft: mapDraft(u.draft_message) } },
+        ...u.positions.map((p) => ({ type: "chatPosition" as const, chatId: u.chat_id, position: mapPosition(p) })),
+      ]
+    case "updateMessageSendFailed":
+      return [{ type: "messageFailed", oldId: u.old_message_id, message: { ...mapMessage(u.message), failed: u.error.message } }]
+    case "updateMessageEdited":
+      return [{ type: "messageEdited", chatId: u.chat_id, messageId: u.message_id, editDate: u.edit_date }]
     case "updateChatFolders":
       return [{ type: "folders", folders: u.chat_folders.map((f) => ({ id: f.id, title: f.name.text.text })) }]
     case "updateUnreadChatCount":

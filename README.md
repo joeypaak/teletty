@@ -2,7 +2,7 @@
 
 Telegram in your terminal. Mouse-first, keyboard-complete, built with [OpenTUI](https://opentui.com) and [TDLib](https://core.telegram.org/tdlib).
 
-> Early development: milestone M1 (reading). Writing beyond plain messages arrives in M2. See [docs/PLAN.md](docs/PLAN.md).
+> Early development: milestone M2 (writing). Media arrives in M3. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Try it
 
@@ -31,13 +31,19 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Esc, or click ←    | Back (archive, or the chat list in narrow windows) |
 | Scroll up          | Load older messages |
 | Click a message    | Reveal its spoilers |
+| Ctrl+K             | Search chats, people and @usernames |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
 | Alt+L, or click "Bubbles"/"List" | Switch message layout |
 | Alt+W, or click "Wallpaper" | Choose a wallpaper (bubbles) |
 | Enter              | Send               |
+| Shift+Enter or Alt+Enter | New line (Shift+Enter needs a kitty-protocol terminal) |
+| ↑ (empty box)      | Edit your last message |
+| Right-click a message, or Ctrl+↑/↓ then Alt+M | Message menu: reply, edit, copy, links, forward, delete |
+| Alt+R / Alt+E / Alt+F / Alt+C / Delete | Reply / edit / forward / copy / delete the selected message |
+| Select text with the mouse | Copy it |
 | F1                 | All shortcuts      |
-| Esc                | Close dialog       |
+| Esc                | Close dialog, cancel selection, edit or reply, then go back |
 | Ctrl+Q / Ctrl+C    | Quit               |
 
 Override any of them in `~/.config/teletty/config.toml`:
@@ -72,6 +78,10 @@ accent = "#ff79c6"
 ```
 
 Choices you make inside the app (chat list width and visibility, layout, wallpaper, archive row) are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
+
+## Writing
+
+The message box takes Telegram-style markdown: `**bold**`, `__italic__`, `~~strike~~`, `||spoiler||`, `` `code` ``, ``` ```code blocks``` ``` and `[text](https://link)`. Whatever you leave unsent is kept as the chat's draft, synced with your other devices. Copying uses the terminal's clipboard support (OSC 52), so it also works over SSH; tmux needs `set -g set-clipboard on`.
 
 ## Wallpapers
 

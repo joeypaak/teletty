@@ -73,6 +73,9 @@ const ui = createUiStore()
 const renderer = await createCliRenderer({
   exitOnCtrlC: false, // Ctrl+C is a keymap command so the Telegram session closes cleanly
   useMouse: true,
+  // Kitty keyboard protocol where the terminal has it: Shift+Enter for new lines, instant Esc,
+  // unambiguous Alt shortcuts. Other terminals ignore the request.
+  useKittyKeyboard: {},
   onDestroy: () => {
     void telegram
       .close()

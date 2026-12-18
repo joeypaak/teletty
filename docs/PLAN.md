@@ -30,7 +30,8 @@ Out of v1: desktop notifications, typing and online status, voice messages and s
 | Storage (Q16) | Message database on. Media cache capped at 1 GB with least-recently-used cleanup, adjustable. |
 | Auto-download (Q17) | Thumbnails, then photos in the open chat. Video and files download on click. |
 | Read marking (Q28) | Messages are marked read as they become visible (`viewMessages`). Paused while the terminal window is unfocused. |
-| Composer markdown (Q26, Q35) | Telegram Desktop-style markdown, parsed by TDLib's `parseMarkdown`. Formatting shortcuts (Ctrl+B and so on) later. |
+| Composer markdown (Q26, Q35) | Telegram Desktop-style markdown, parsed by TDLib's `parseMarkdown`. Editing converts back with `getMarkdownText`; TDLib gives up on some nesting (bold split around italic), so then teletty's own converter runs after merging touching entities. The demo backend uses teletty's parser. Formatting shortcuts (Ctrl+B and so on) later. Kitty keyboard protocol is on, so Shift+Enter works where supported. |
+| Search step (a) | Ctrl+K: your chats match by title instantly; TDLib adds `searchChats`, contacts (`searchContacts` + `createPrivateChat`) and public @usernames (`searchPublicChats`, 4+ characters). The same picker chooses the target for Forward. |
 | Logging (Q33) | TDLib's native logging is redirected to a file before rendering, so it never writes over the UI. Logs go to `~/.local/state/teletty/` and rotate. `--debug` raises verbosity. |
 | Shipping risk | `bun build --compile` does not embed `libtdjson` (33 MB per platform). Release archives ship it next to the binary. |
 
@@ -47,7 +48,8 @@ Out of v1: desktop notifications, typing and online status, voice messages and s
 | Folders (Q18, Q38) | Our own tab bar above the chat list: tabs sized to their names, unread badges (chats with unread messages, from `updateUnreadChatCount`), scrolls sideways. Ctrl+PgUp/PgDn cycle. Archive is a row at the top of the list that can be collapsed or hidden (`chat_list.archive`, "+"/"−" or Alt+Shift+A, remembered in preferences.json); clicking it or Alt+A shows the archived chats with "← Archived chats" and Esc to return. |
 | Back navigation | Every "back" is `←` (clickable) plus Esc: narrow chat → list, archive → all chats, later topic → topic list. `<`/`>` stay reserved for the chat list panel. |
 | Topics (Q21) | Opening a topic group shows its topic list in the chat pane. A back arrow returns to it. |
-| Message actions (Q10) | Right-click context menu, plus keyboard shortcuts on the selected message. No hover buttons. |
+| Message actions (Q10) | Right-click context menu, plus keyboard shortcuts on the selected message. No hover buttons. **M2:** Ctrl+↑/↓ select a message; Alt+M (or Shift+F10) opens its menu; Alt+R reply, Alt+E edit, Alt+F forward, Alt+C copy, Delete delete (with a confirm dialog: for everyone / for me, from TDLib's message properties). ↑ in an empty box edits your last message. Esc order: dialog → selection → edit → reply → back. Menu items: Reply, Edit, Copy text, Reveal spoilers, Open link, Copy link, Copy link to message, Forward, Delete. |
+| Message grouping | A sender's consecutive messages within 10 minutes (same day, not forwarded) form one block: one header, no gaps. In groups the sender's picture sits beside the block (list: first message; bubbles: last, like Telegram). |
 | Composer (Q25) | `<textarea>` growing to about 8 lines. Enter sends, Shift+Enter adds a line (kitty keyboard protocol), Alt+Enter is the fallback. Paste supported. Drafts sync to Telegram. |
 | Message rendering (Q27, Q31) | TDLib entities → OpenTUI `StyledText` (bold, italic, underline, strikethrough, OSC 8 links). Code blocks use `<code>` with Tree-sitter highlighting. Supported kinds: text, photos, videos, files, links, replies, forwards, album grids, service messages, polls (votable), bot inline buttons, locations, contacts. |
 | Spoilers and links (Q37) | Clicking a message reveals all its spoilers. Links open with the terminal's Ctrl/Cmd-click, plus "Open link" and "Copy link" in the context menu. Per-spoiler and plain-click links later. |
@@ -88,7 +90,7 @@ Use official OpenTUI components and APIs wherever they exist: `box`, `text`/`spa
 
 - **M0 Foundations** (done, except the nightly test-server job)**:** TDLib adapter with the event store, `DemoSource` on the same events, logging and TDLib log redirect, config (TOML), theme tokens, keymap, overlay and modal system, toasts, CI.
 - **M1 Read** (done)**:** QR and phone login, chat list with folder tabs and archive, chat view with infinite scroll, formatted text, read marking, adaptive layout with the divider. Left for later: trimming long histories to a ~150-row window (Q36), opening chats at the first unread message, code-block syntax highlighting, a keyboard way to reveal spoilers (comes with message selection in M2).
-- **M2 Write:** composer, send, reply, edit, delete, forward, drafts, markdown, context menu, copying, search step (a). Daily-driver point; the repo goes public after this.
+- **M2 Write** (done)**:** composer, send, reply, edit, delete, forward, drafts, markdown, context menu, copying, search step (a). Also: sender pictures in groups and grouped consecutive messages. Daily-driver point; the repo goes public after this. Left for later: formatting shortcuts (Ctrl+B…), selecting several messages at once.
 - **M3 Media:** photos and albums in the terminal, files, video and GIFs, image viewer, download cache.
 - **M4 Rich:** reactions, polls, bot buttons, topic groups, search steps (b) and (c).
 - **M5 Ship:** npm, release archives, Homebrew, swap to the secondary account's API keys, then Windows.

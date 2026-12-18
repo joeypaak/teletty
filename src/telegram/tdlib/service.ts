@@ -6,8 +6,9 @@ import * as tdl from "tdl"
 import type * as Td from "tdlib-types"
 import { getTdjson } from "prebuilt-tdlib"
 import type { Logger } from "../../log"
-import type { ChatId, ChatListRef, Message, MessageId, TelegramEvent, TelegramService } from "../types"
-import { mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
+import type { ChatId, ChatListRef, FormattedText, Message, MessageId, TelegramEvent, TelegramService } from "../types"
+import { toMarkdown } from "../text"
+import { mapActions, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
 
 export interface TdlibOptions {
   apiId: number
@@ -41,6 +42,23 @@ export function initTdlib(opts: Pick<TdlibOptions, "tdjsonPath" | "logFile" | "v
     log_stream: { _: "logStreamFile", path: opts.logFile, max_file_size: 10 * 1024 * 1024, redirect_stderr: false },
   })
   tdl.execute({ _: "setLogVerbosityLevel", new_verbosity_level: opts.verbosity })
+}
+
+/** teletty's entity back to TDLib's, for getMarkdownText. */
+function toTdEntity(e: FormattedText["entities"][number]): Td.textEntity$Input[] {
+  const t = e.type
+  const type: Td.TextEntityType$Input | undefined =
+    t.kind === "bold" ? { _: "textEntityTypeBold" }
+    : t.kind === "italic" ? { _: "textEntityTypeItalic" }
+    : t.kind === "underline" ? { _: "textEntityTypeUnderline" }
+    : t.kind === "strikethrough" ? { _: "textEntityTypeStrikethrough" }
+    : t.kind === "spoiler" ? { _: "textEntityTypeSpoiler" }
+    : t.kind === "code" ? { _: "textEntityTypeCode" }
+    : t.kind === "pre" ? (t.language ? { _: "textEntityTypePreCode", language: t.language } : { _: "textEntityTypePre" })
+    : t.kind === "textUrl" ? { _: "textEntityTypeTextUrl", url: t.url }
+    : t.kind === "mentionName" ? { _: "textEntityTypeMentionName", user_id: t.userId }
+    : undefined
+  return type ? [{ _: "textEntity", offset: e.offset, length: e.length, type }] : []
 }
 
 const isNotFound = (e: unknown) => e instanceof tdl.TDLibError && e.code === 404
@@ -178,12 +196,94 @@ export class TdlibService implements TelegramService {
     return out.map(mapMessage).reverse() // TDLib returns newest first
   }
 
-  async sendText(chatId: ChatId, text: string) {
+  /** Telegram-style markdown → formattedText, with TDLib's own parser (synchronous, no network). */
+  private markdown(text: string): Td.formattedText$Input {
+    const parsed = tdl.execute({ _: "parseMarkdown", text: { _: "formattedText", text, entities: [] } })
+    return parsed && parsed._ === "formattedText" ? (parsed as Td.formattedText$Input) : { _: "formattedText", text, entities: [] }
+  }
+
+  /**
+   * TDLib's getMarkdownText handles escaping, but gives up (returns the plain text with the
+   * entities still attached) on some nesting, e.g. bold split around italic. Then use our own.
+   */
+  toMarkdown(ft: FormattedText): string {
+    if (ft.entities.length === 0) return ft.text
+    const back = tdl.execute({ _: "getMarkdownText", text: { _: "formattedText", text: ft.text, entities: ft.entities.flatMap(toTdEntity) } })
+    if (back && back._ === "formattedText" && (back as Td.formattedText).entities.length === 0) return (back as Td.formattedText).text
+    return toMarkdown(ft)
+  }
+
+  async sendText(chatId: ChatId, text: string, replyTo?: MessageId) {
     await this.td.invoke({
       _: "sendMessage",
       chat_id: chatId,
-      input_message_content: { _: "inputMessageText", text: { _: "formattedText", text, entities: [] } },
+      reply_to: replyTo ? { _: "inputMessageReplyToMessage", message_id: replyTo } : undefined,
+      input_message_content: { _: "inputMessageText", text: this.markdown(text), clear_draft: true },
     })
+  }
+
+  async editText(chatId: ChatId, messageId: MessageId, text: string) {
+    await this.td.invoke({
+      _: "editMessageText",
+      chat_id: chatId,
+      message_id: messageId,
+      input_message_content: { _: "inputMessageText", text: this.markdown(text), clear_draft: false },
+    })
+  }
+
+  async deleteMessages(chatId: ChatId, messageIds: MessageId[], forEveryone: boolean) {
+    await this.td.invoke({ _: "deleteMessages", chat_id: chatId, message_ids: messageIds, revoke: forEveryone })
+  }
+
+  async forwardMessages(toChatId: ChatId, fromChatId: ChatId, messageIds: MessageId[]) {
+    await this.td.invoke({ _: "forwardMessages", chat_id: toChatId, from_chat_id: fromChatId, message_ids: messageIds, send_copy: false, remove_caption: false })
+  }
+
+  async setDraft(chatId: ChatId, text: string, replyTo?: MessageId) {
+    await this.td.invoke({
+      _: "setChatDraftMessage",
+      chat_id: chatId,
+      draft_message:
+        text || replyTo
+          ? {
+              _: "draftMessage",
+              reply_to: replyTo ? { _: "inputMessageReplyToMessage", message_id: replyTo } : undefined,
+              date: 0,
+              content: { _: "draftMessageContentText", text: this.markdown(text) },
+            }
+          : undefined,
+    })
+  }
+
+  async getMessage(chatId: ChatId, messageId: MessageId) {
+    return mapMessage(await this.td.invoke({ _: "getMessage", chat_id: chatId, message_id: messageId }))
+  }
+
+  async messageActions(chatId: ChatId, messageId: MessageId) {
+    return mapActions(await this.td.invoke({ _: "getMessageProperties", chat_id: chatId, message_id: messageId }))
+  }
+
+  async messageLink(chatId: ChatId, messageId: MessageId) {
+    return (await this.td.invoke({ _: "getMessageLink", chat_id: chatId, message_id: messageId, media_timestamp: 0, for_album: false, in_message_thread: false })).link
+  }
+
+  async searchChats(query: string): Promise<ChatId[]> {
+    const q = query.trim().replace(/^@/, "")
+    if (!q) return []
+    const out: ChatId[] = []
+    const add = (ids: number[]) => {
+      for (const id of ids) if (!out.includes(id)) out.push(id)
+    }
+    const [local, contacts] = await Promise.all([
+      this.td.invoke({ _: "searchChats", query: q, limit: 20 }),
+      this.td.invoke({ _: "searchContacts", query: q, limit: 10 }),
+    ])
+    add(local.chat_ids)
+    for (const userId of contacts.user_ids) add([(await this.td.invoke({ _: "createPrivateChat", user_id: userId, force: false })).id])
+    // Public usernames need at least a few characters; the server rejects shorter queries.
+    if (q.length >= 4) add((await this.td.invoke({ _: "searchPublicChats", query: q }).catch(() => ({ chat_ids: [] as number[] }))).chat_ids)
+    else add((await this.td.invoke({ _: "searchChatsOnServer", query: q, limit: 20 }).catch(() => ({ chat_ids: [] as number[] }))).chat_ids)
+    return out
   }
 
   async downloadFile(fileId: number) {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type * as Td from "tdlib-types"
-import { mapContent, translateUpdate } from "../src/telegram/tdlib/map"
+import { mapContent, mapMessage, translateUpdate } from "../src/telegram/tdlib/map"
 
 test("auth states", () => {
   expect(translateUpdate({ _: "updateAuthorizationState", authorization_state: { _: "authorizationStateWaitOtherDeviceConfirmation", link: "tg://login?token=x" } })).toEqual([
@@ -74,4 +74,23 @@ test("unread chat counts and where the login code went", () => {
   expect(waitCode("authenticationCodeTypeTelegramMessage")).toEqual([{ type: "auth", state: { kind: "waitCode", phone: "+15550001", via: "app" } }])
   expect((waitCode("authenticationCodeTypeSms")[0] as { state: { via: string } }).state.via).toBe("sms")
   expect((waitCode("authenticationCodeTypeFlashCall")[0] as { state: { via: string } }).state.via).toBe("call")
+})
+
+test("replies, forwards, edits, failures and drafts", () => {
+  const base = { _: "message", id: 9, chat_id: 1, sender_id: { _: "messageSenderUser", user_id: 2 }, date: 100, is_outgoing: false, content: { _: "messageText", text: { _: "formattedText", text: "hi", entities: [] } } }
+  const m = mapMessage({
+    ...base,
+    edit_date: 120,
+    reply_to: { _: "messageReplyToMessage", chat_id: 0, message_id: 5 },
+    forward_info: { _: "messageForwardInfo", origin: { _: "messageOriginChannel", chat_id: -100, message_id: 1, author_signature: "" }, date: 50 },
+  } as unknown as Td.message)
+  expect(m).toMatchObject({ editDate: 120, replyTo: { chatId: 1, messageId: 5 }, forwardedFrom: { kind: "chat", chatId: -100 } })
+  expect(translateUpdate({ _: "updateMessageSendFailed", old_message_id: 3, message: base, error: { _: "error", code: 400, message: "CHAT_WRITE_FORBIDDEN" } } as unknown as Td.Update)).toEqual([
+    { type: "messageFailed", oldId: 3, message: { ...mapMessage(base as unknown as Td.message), failed: "CHAT_WRITE_FORBIDDEN" } },
+  ])
+  expect(translateUpdate({ _: "updateMessageEdited", chat_id: 1, message_id: 9, edit_date: 130 } as unknown as Td.Update)).toEqual([{ type: "messageEdited", chatId: 1, messageId: 9, editDate: 130 }])
+  const draft = { _: "draftMessage", date: 1, reply_to: { _: "inputMessageReplyToMessage", message_id: 4 }, content: { _: "draftMessageContentText", text: { _: "formattedText", text: "wip", entities: [] } } }
+  expect(translateUpdate({ _: "updateChatDraftMessage", chat_id: 1, draft_message: draft, positions: [] } as unknown as Td.Update)).toEqual([
+    { type: "chatPatch", chatId: 1, patch: { draft: { text: { text: "wip", entities: [] }, replyTo: 4 } } },
+  ])
 })

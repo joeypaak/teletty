@@ -1,4 +1,4 @@
-import type { Chat, ChatListRef } from "../telegram/types"
+import type { Chat, ChatListRef, Message, MessageOrigin } from "../telegram/types"
 import { plainText } from "../telegram/text"
 import { sameList, type TelegramState } from "./reducer"
 
@@ -26,4 +26,29 @@ export function previewText(chat: Chat): string {
   if (!c) return ""
   const s = c.kind === "text" ? plainText(c.text) : c.caption?.text ? `${c.label}, ${plainText(c.caption)}` : c.label
   return s.replace(/\s+/g, " ")
+}
+/** Consecutive messages from one sender within this many seconds read as one block. */
+export const GROUP_WINDOW = 10 * 60
+
+/** Does `next` continue `prev`'s block (same sender, close in time, same day, not forwarded)? */
+export function continues(prev: Message | undefined, next: Message): boolean {
+  if (!prev) return false
+  return (
+    prev.sender.kind === next.sender.kind &&
+    prev.sender.id === next.sender.id &&
+    prev.outgoing === next.outgoing &&
+    !next.forwardedFrom &&
+    !prev.forwardedFrom &&
+    next.date - prev.date <= GROUP_WINDOW &&
+    new Date(prev.date * 1000).toDateString() === new Date(next.date * 1000).toDateString()
+  )
+}
+
+export function originName(state: TelegramState, origin: MessageOrigin): string {
+  return origin.kind === "hidden" ? origin.name : displayName(state, origin.kind === "user" ? { kind: "user", id: origin.userId } : { kind: "chat", id: origin.chatId })
+}
+
+/** One-line text of a message, for reply previews. */
+export function messagePreview(m: Message): string {
+  return previewText({ lastMessage: m } as Chat)
 }

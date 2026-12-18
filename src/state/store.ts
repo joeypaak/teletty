@@ -1,8 +1,8 @@
 import { batch } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
 import type { Logger } from "../log"
-import type { ChatId, ChatListRef, MessageId, TelegramEvent, TelegramService } from "../telegram/types"
-import { initialTelegramState, listKey, reduce } from "./reducer"
+import type { ChatId, ChatListRef, FormattedText, MessageActions, MessageId, TelegramEvent, TelegramService } from "../telegram/types"
+import { findMessage, initialTelegramState, listKey, messageKey, reduce } from "./reducer"
 import { chatsInList } from "./selectors"
 
 export interface ViewState {
@@ -28,6 +28,7 @@ export function createAppStore(telegram: TelegramService, log: Logger) {
   const loadingHistory = new Set<ChatId>()
   // Highest message id already reported as viewed, per chat.
   const viewedUpTo = new Map<ChatId, MessageId>()
+  const fetching = new Set<string>()
 
   const dispatch = (event: TelegramEvent) => {
     if (event.type === "error") log.warn("telegram error:", event.message)
@@ -136,11 +137,74 @@ export function createAppStore(telegram: TelegramService, log: Logger) {
       if (next) void actions.selectChat(next.id)
     },
 
-    async send(text: string) {
+    /** Send markdown text to the open chat, optionally as a reply. */
+    async send(text: string, replyTo?: MessageId) {
       const chatId = view.selectedChatId
       const trimmed = text.trim()
       if (chatId === undefined || !trimmed) return
-      await attempt("send the message", () => telegram.sendText(chatId, trimmed))
+      await attempt("send the message", () => telegram.sendText(chatId, trimmed, replyTo))
+    },
+
+    async editMessage(chatId: ChatId, messageId: MessageId, text: string) {
+      if (!text.trim()) return
+      await attempt("edit the message", () => telegram.editText(chatId, messageId, text.trim()))
+    },
+
+    async deleteMessages(chatId: ChatId, messageIds: MessageId[], forEveryone: boolean) {
+      await attempt("delete the message", () => telegram.deleteMessages(chatId, messageIds, forEveryone))
+    },
+
+    async forwardMessages(fromChatId: ChatId, messageIds: MessageId[], toChatId: ChatId) {
+      await attempt("forward the message", () => telegram.forwardMessages(toChatId, fromChatId, messageIds))
+    },
+
+    /** Save the composer's text as the chat's draft, if it changed. */
+    async saveDraft(chatId: ChatId, text: string, replyTo?: MessageId) {
+      const chat = tg.chats[chatId]
+      if (!chat) return
+      const saved = chat.draft ? telegram.toMarkdown(chat.draft.text) : ""
+      if (saved === text && chat.draft?.replyTo === replyTo) return
+      await attempt("save the draft", () => telegram.setDraft(chatId, text, replyTo))
+    },
+
+    toMarkdown: (text: FormattedText) => telegram.toMarkdown(text),
+
+    /** Fetch a message that isn't in the loaded history (a reply's target), once. */
+    loadMessage(chatId: ChatId, messageId: MessageId) {
+      const key = messageKey(chatId, messageId)
+      if (findMessage(tg, chatId, messageId) || fetching.has(key)) return
+      fetching.add(key)
+      telegram
+        .getMessage(chatId, messageId)
+        .then((message) => dispatch({ type: "messageLoaded", message }))
+        .catch((e) => log.warn("couldn't load replied message", describe(e)))
+    },
+
+    async messageActions(chatId: ChatId, messageId: MessageId): Promise<MessageActions | undefined> {
+      try {
+        return await telegram.messageActions(chatId, messageId)
+      } catch (e) {
+        log.warn("message actions failed", describe(e))
+        return undefined
+      }
+    },
+
+    async messageLink(chatId: ChatId, messageId: MessageId): Promise<string | undefined> {
+      try {
+        return await telegram.messageLink(chatId, messageId)
+      } catch (e) {
+        dispatch({ type: "error", message: `Couldn't get a link: ${describe(e)}` })
+        return undefined
+      }
+    },
+
+    async searchChats(query: string): Promise<ChatId[]> {
+      try {
+        return await telegram.searchChats(query)
+      } catch (e) {
+        log.warn("search failed", describe(e))
+        return []
+      }
     },
 
     /** Download a file once (avatars, later media). Progress arrives as `file` events. */

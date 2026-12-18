@@ -27,6 +27,17 @@ export const commandSpecs = {
   "folder.next": { title: "Next folder", group: "Chats", keys: ["ctrl+pagedown"] },
   "folder.prev": { title: "Previous folder", group: "Chats", keys: ["ctrl+pageup"] },
   "chats.archive": { title: "Open/close archived chats", group: "Chats", keys: ["alt+a"] },
+  "search.open": { title: "Search chats and people", group: "Chats", keys: ["ctrl+k"] },
+  "message.selectPrev": { title: "Select the previous message", group: "Messages", keys: ["ctrl+up"] },
+  "message.selectNext": { title: "Select the next message", group: "Messages", keys: ["ctrl+down"] },
+  "message.menu": { title: "Actions for the selected message", group: "Messages", keys: ["alt+m", "shift+f10"] },
+  "message.reply": { title: "Reply to the selected message", group: "Messages", keys: ["alt+r"] },
+  "message.edit": { title: "Edit the selected message", group: "Messages", keys: ["alt+e"] },
+  "message.editLast": { title: "Edit your last message (empty box)", group: "Messages", keys: ["up"] },
+  "message.forward": { title: "Forward the selected message", group: "Messages", keys: ["alt+f"] },
+  "message.copy": { title: "Copy the selected message", group: "Messages", keys: ["alt+c"] },
+  "message.delete": { title: "Delete the selected message", group: "Messages", keys: ["delete"] },
+  "message.cancel": { title: "Cancel reply, edit or selection", group: "Messages", keys: ["escape"] },
 } satisfies Record<string, CommandSpec>
 
 export type CommandName = keyof typeof commandSpecs

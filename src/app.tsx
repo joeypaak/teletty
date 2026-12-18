@@ -4,7 +4,8 @@ import { CliRenderEvents, type TerminalCapabilities } from "@opentui/core"
 import { useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js"
 import type { Config } from "./config/config"
-import { sameList } from "./state/reducer"
+import { createComposeStore } from "./state/compose"
+import { findMessage, sameList } from "./state/reducer"
 import { displayName } from "./state/selectors"
 import { SIDEBAR_MAX, SIDEBAR_MIN, type PrefsStore } from "./state/prefs"
 import type { AppStore } from "./state/store"
@@ -13,7 +14,12 @@ import { AuthScreen } from "./ui/auth-screen"
 import { ChatView } from "./ui/chat-view"
 import type { AvatarDisplay } from "./ui/avatar"
 import { HelpOverlay } from "./ui/help"
+import { ChatPicker } from "./ui/chat-picker"
 import { folderTabs } from "./ui/folder-tabs"
+import { Menu, type MenuItem } from "./ui/menu"
+import { openExternal } from "./ui/open"
+import { links, plainText } from "./telegram/text"
+import type { Message, MessageActions } from "./telegram/types"
 import { bindingsFor, type CommandName } from "./ui/keys"
 import { OverlayHost } from "./ui/overlay-host"
 import { ResizeHandle } from "./ui/resize-handle"
@@ -56,7 +62,14 @@ function App(props: AppProps) {
   const renderer = useRenderer()
   const theme = useTheme()
   const dims = useTerminalDimensions()
-  const quit = () => (props.onQuit ?? (() => renderer.destroy()))()
+  const compose = createComposeStore()
+  // Keep what's in the message box as a draft before leaving.
+  const quit = () => {
+    const chatId = store.view.selectedChatId
+    const done = () => (props.onQuit ?? (() => renderer.destroy()))()
+    if (chatId === undefined || compose.state.editing !== undefined) return done()
+    void actions.saveDraft(chatId, compose.state.text, compose.state.replyTo).finally(done)
+  }
   const prefs = props.prefs.prefs
 
   // Sidebar width: never squeeze the chat below 40 columns.
@@ -108,6 +121,149 @@ function App(props: AppProps) {
     const i = tabs.findIndex((t) => sameList(t.list, store.view.list))
     const next = tabs[(Math.max(0, i) + delta + tabs.length) % tabs.length]
     if (next) actions.selectList(next.list)
+  }
+
+  // --- Clipboard (OSC 52, so it works over SSH). Selecting text with the mouse copies it.
+  const copy = (text: string, what = "Copied") => {
+    let ok = false
+    try {
+      ok = renderer.copyToClipboardOSC52(text)
+    } catch {
+      ok = false
+    }
+    if (ok) ui.toast("success", what)
+    else ui.toast("warning", "This terminal doesn't allow copying (OSC 52)")
+  }
+  const onSelection = (sel: { isDragging: boolean; getSelectedText(): string } | null) => {
+    const text = sel && !sel.isDragging ? sel.getSelectedText() : ""
+    if (text.trim()) copy(text)
+  }
+  renderer.on(CliRenderEvents.SELECTION, onSelection)
+  onCleanup(() => renderer.off(CliRenderEvents.SELECTION, onSelection))
+
+  // --- Messages: selection, actions, menus
+  const openMessages = () => (store.view.selectedChatId === undefined ? [] : (tg.messages[store.view.selectedChatId] ?? []))
+  const selectedMessage = () => {
+    const chatId = store.view.selectedChatId
+    const id = compose.state.selected
+    return chatId === undefined || id === undefined ? undefined : findMessage(tg, chatId, id)
+  }
+  /** Ctrl+↑ from nothing picks the newest message; Ctrl+↓ past the newest drops the selection. */
+  const moveMessageSelection = (delta: number) => {
+    const list = openMessages()
+    if (list.length === 0) return
+    const i = list.findIndex((m) => m.id === compose.state.selected)
+    const next = i < 0 ? (delta < 0 ? list.length - 1 : -1) : i + delta
+    compose.select(next >= 0 && next < list.length ? list[next]!.id : undefined)
+  }
+  const textOf = (m: Message) => (m.content.kind === "text" ? m.content.text : m.content.caption)
+
+  const startEdit = (m: Message) => {
+    const t = textOf(m)
+    if (t) compose.edit(m.id, actions.toMarkdown(t))
+  }
+  const editLast = async () => {
+    const mine = [...openMessages()].reverse().find((m) => m.outgoing && !m.pending && !m.failed && m.content.kind === "text")
+    if (!mine) return
+    const can = await actions.messageActions(mine.chatId, mine.id)
+    if (can?.canEdit) startEdit(mine)
+  }
+
+  const confirmDelete = (m: Message, can: MessageActions) => {
+    const items: MenuItem[] = []
+    if (can.canDeleteForAll) items.push({ label: "Delete for everyone", danger: true, run: () => void actions.deleteMessages(m.chatId, [m.id], true) })
+    if (can.canDeleteForSelf) items.push({ label: can.canDeleteForAll ? "Delete just for me" : "Delete for me", danger: !can.canDeleteForAll, run: () => void actions.deleteMessages(m.chatId, [m.id], false) })
+    items.push({ label: "Cancel", run: () => {} })
+    let close = () => {}
+    close = ui.openOverlay({ placement: "center", title: "Delete message?", width: 40, render: () => <Menu items={items} onClose={() => close()} /> })
+  }
+
+  const forward = (m: Message) => {
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: "center",
+      title: "Forward to…",
+      width: 50,
+      render: () => (
+        <ChatPicker
+          store={store}
+          avatars={avatars()}
+          width={44}
+          placeholder="Search for a chat"
+          onPick={(to) => {
+            close()
+            void actions.forwardMessages(m.chatId, [m.id], to).then(() => ui.toast("success", `Forwarded to ${tg.chats[to]?.title ?? "chat"}`))
+          }}
+        />
+      ),
+    })
+  }
+
+  const messageItems = (m: Message, can: MessageActions | undefined): MenuItem[] => {
+    const t = textOf(m)
+    const url = t ? links(t)[0] : undefined
+    const items: MenuItem[] = []
+    if (can?.canReply ?? true) items.push({ label: "Reply", hint: "Alt+R", run: () => compose.reply(m.id) })
+    if (can?.canEdit) items.push({ label: "Edit", hint: "Alt+E", run: () => startEdit(m) })
+    if (t?.text) items.push({ label: "Copy text", hint: "Alt+C", run: () => copy(plainText({ ...t, entities: [] })) })
+    if (t && t.entities.some((e) => e.type.kind === "spoiler") && !compose.state.revealed[m.id]) items.push({ label: "Reveal spoilers", run: () => compose.reveal(m.id) })
+    if (url) {
+      items.push({ label: "Open link", run: () => void (openExternal(url) || ui.toast("warning", "Couldn't open the link")) })
+      items.push({ label: "Copy link", run: () => copy(url, "Link copied") })
+    }
+    if (can?.canGetLink)
+      items.push({
+        label: "Copy link to message",
+        run: () =>
+          void actions.messageLink(m.chatId, m.id).then((link) => {
+            if (link) copy(link, "Link copied")
+          }),
+      })
+    if (can?.canForward) items.push({ label: "Forward", hint: "Alt+F", run: () => forward(m) })
+    if (can && (can.canDeleteForAll || can.canDeleteForSelf)) items.push({ label: "Delete", hint: "Del", danger: true, run: () => confirmDelete(m, can) })
+    return items
+  }
+
+  /** The message menu, at the mouse (right-click) or centered (keyboard). */
+  const openMessageMenu = async (m: Message, at?: { x: number; y: number }) => {
+    if (ui.hasOverlay()) return
+    compose.select(m.id)
+    const can = await actions.messageActions(m.chatId, m.id)
+    const items = messageItems(m, can)
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: at ?? "center",
+      title: at ? undefined : "Message",
+      width: 34,
+      render: () => <Menu items={items} width={at ? 30 : undefined} onClose={() => close()} />,
+    })
+  }
+
+  const withSelected = (fn: (m: Message, can: MessageActions | undefined) => void) => async () => {
+    const m = selectedMessage()
+    if (m) fn(m, await actions.messageActions(m.chatId, m.id))
+  }
+
+  const openSearch = () => {
+    if (ui.hasOverlay()) return
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: "center",
+      title: "Search",
+      width: 56,
+      render: () => (
+        <ChatPicker
+          store={store}
+          avatars={avatars()}
+          width={50}
+          placeholder="Chats, people, @usernames"
+          onPick={(chatId) => {
+            close()
+            openChat(chatId)
+          }}
+        />
+      ),
+    })
   }
 
   const pickWallpaper = () => {
@@ -162,9 +318,17 @@ function App(props: AppProps) {
     const overlay = ui.hasOverlay()
     const names: CommandName[] = overlay ? ["app.quit", "overlay.close"] : ["app.quit", "app.help"]
     if (!overlay && tg.auth.kind === "ready") {
-      names.push("chat.next", "chat.prev", "folder.next", "folder.prev", "chats.archive", "chats.archiveRow", "view.layout", "view.wallpaper")
+      names.push("chat.next", "chat.prev", "folder.next", "folder.prev", "chats.archive", "chats.archiveRow", "view.layout", "view.wallpaper", "search.open")
       if (!narrow()) names.push("sidebar.toggle", "sidebar.wider", "sidebar.narrower")
-      if (canGoBack()) names.push("chat.back")
+      const chatShown = store.view.selectedChatId !== undefined && (!narrow() || chatOpen())
+      if (chatShown) {
+        names.push("message.selectPrev", "message.selectNext")
+        if (compose.state.selected !== undefined) names.push("message.menu", "message.reply", "message.edit", "message.forward", "message.copy", "message.delete")
+        else if (!compose.state.text && compose.state.editing === undefined) names.push("message.editLast")
+      }
+      // Esc: cancel the selection, edit or reply first; then go back.
+      if (chatShown && compose.canCancel()) names.push("message.cancel")
+      else if (canGoBack()) names.push("chat.back")
       if (narrow() && !chatOpen() && store.view.selectedChatId !== undefined) names.push("chat.open")
     }
     return {
@@ -180,6 +344,23 @@ function App(props: AppProps) {
         { name: "view.layout", run: () => props.prefs.update({ messageLayout: prefs.messageLayout === "bubbles" ? "list" : "bubbles" }) },
         { name: "view.wallpaper", run: pickWallpaper },
         { name: "chat.back", run: back },
+        { name: "search.open", run: openSearch },
+        { name: "message.selectPrev", run: () => moveMessageSelection(-1) },
+        { name: "message.selectNext", run: () => moveMessageSelection(1) },
+        { name: "message.cancel", run: () => compose.cancel() },
+        { name: "message.editLast", run: () => void editLast() },
+        {
+          name: "message.menu",
+          run: () => {
+            const m = selectedMessage()
+            if (m) void openMessageMenu(m)
+          },
+        },
+        { name: "message.reply", run: withSelected((m, can) => (can?.canReply ?? true) && compose.reply(m.id)) },
+        { name: "message.edit", run: withSelected((m, can) => can?.canEdit && startEdit(m)) },
+        { name: "message.forward", run: withSelected((m, can) => can?.canForward && forward(m)) },
+        { name: "message.copy", run: withSelected((m) => textOf(m)?.text && copy(textOf(m)!.text)) },
+        { name: "message.delete", run: withSelected((m, can) => can && (can.canDeleteForAll || can.canDeleteForSelf) && confirmDelete(m, can)) },
         { name: "chat.open", run: () => setChatOpen(true) },
         { name: "folder.next", run: () => cycleFolder(1) },
         { name: "folder.prev", run: () => cycleFolder(-1) },
@@ -205,6 +386,8 @@ function App(props: AppProps) {
           <ChatView
           width={narrow() ? dims().width : dims().width - (prefs.sidebarVisible ? sidebarWidth() + 1 : 0)}
           windowFocused={windowFocused()}
+          compose={compose}
+          onMessageMenu={(m, x, y) => void openMessageMenu(m, { x, y })}
           onBack={narrow() ? () => setChatOpen(false) : undefined}
           store={store}
           prefs={props.prefs}

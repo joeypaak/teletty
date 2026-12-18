@@ -1,4 +1,5 @@
-import type { AuthState, Chat, ChatId, ChatListRef, FormattedText, Message, MessageId, TelegramEvent, TelegramService, TextEntity, User } from "./types"
+import { parseMarkdown, toMarkdown } from "./text"
+import type { AuthState, Chat, ChatId, ChatListRef, FormattedText, Message, MessageActions, MessageId, TelegramEvent, TelegramService, TextEntity, User } from "./types"
 
 const ME = 1
 const now = () => Math.floor(Date.now() / 1000)
@@ -88,7 +89,8 @@ export class DemoService implements TelegramService {
   constructor(private opts: DemoOptions = {}) {
     this.auth = opts.loggedOut ? { kind: "waitPhone" } : { kind: "ready" }
     // A long group history, so scrolling up loads older pages.
-    const dev: Message[] = Array.from({ length: 120 }, (_, i) => text(100 + i, 12, i % 3 === 0 ? ME : 3, `#${i + 1} ${buildLog[i % buildLog.length]}`, 600 - i * 4.5))
+    // Senders come in runs (you, Bob, Bob, Alice, Alice…) so consecutive messages group together.
+    const dev: Message[] = Array.from({ length: 120 }, (_, i) => text(100 + i, 12, [ME, 3, 3, 2, 2][i % 5]!, `#${i + 1} ${buildLog[i % buildLog.length]}`, 600 - i * 4.5))
     dev.push(
       message(
         220,
@@ -116,7 +118,7 @@ export class DemoService implements TelegramService {
         ),
         6,
       ),
-      text(221, 12, 3, "TDLib baseline is in.", 5),
+      { ...text(221, 12, 3, "TDLib baseline is in.", 5), replyTo: { chatId: 12, messageId: 104 } },
     )
     this.history = new Map<ChatId, Message[]>([
       [10, [text(1, 10, ME, "Note to self: name it teletty.", 90)]],
@@ -129,7 +131,7 @@ export class DemoService implements TelegramService {
       ],
       [12, dev],
       [13, [text(5, 13, 3, "Old news from the archive.", 60 * 24 * 30)]],
-      [14, [text(6, 14, 2, "Next book: Snow Crash.", 60 * 24 * 3)]],
+      [14, [{ ...text(6, 14, 2, "Next book: Snow Crash.", 60 * 24 * 3), forwardedFrom: { kind: "chat", chatId: 13 } }]],
     ])
     this.chats = [
       chat(10, "Saved Messages", "private", 300, [main]),
@@ -231,10 +233,98 @@ export class DemoService implements TelegramService {
     this.emitUnreadChats()
   }
 
-  async sendText(chatId: ChatId, s: string) {
-    const m = text(this.nextId++, chatId, ME, s, 0)
-    this.history.set(chatId, [...(this.history.get(chatId) ?? []), m])
+  private add(m: Message) {
+    this.history.set(m.chatId, [...(this.history.get(m.chatId) ?? []), m])
     this.emit({ type: "newMessage", message: m })
+  }
+
+  private find(chatId: ChatId, id: MessageId) {
+    return this.history.get(chatId)?.find((m) => m.id === id)
+  }
+
+  /** Text starting with "/fail" fails to send, to show how failures look. */
+  async sendText(chatId: ChatId, s: string, replyTo?: MessageId) {
+    const m = message(this.nextId++, chatId, ME, parseMarkdown(s), 0)
+    if (replyTo) m.replyTo = { chatId, messageId: replyTo }
+    if (s.startsWith("/fail")) {
+      this.emit({ type: "messageFailed", oldId: m.id, message: { ...m, failed: "Demo: this message was made to fail" } })
+      return
+    }
+    this.add(m)
+    await this.setDraft(chatId, "")
+  }
+
+  async editText(chatId: ChatId, messageId: MessageId, s: string) {
+    const m = this.find(chatId, messageId)
+    if (!m || !m.outgoing) throw new Error("MESSAGE_EDIT_FORBIDDEN")
+    m.content = { kind: "text", text: parseMarkdown(s) }
+    m.editDate = now()
+    this.emit({ type: "messageContent", chatId, messageId, content: m.content })
+    this.emit({ type: "messageEdited", chatId, messageId, editDate: m.editDate })
+  }
+
+  async deleteMessages(chatId: ChatId, messageIds: MessageId[]) {
+    this.history.set(chatId, (this.history.get(chatId) ?? []).filter((m) => !messageIds.includes(m.id)))
+    this.emit({ type: "messagesDeleted", chatId, messageIds })
+  }
+
+  async forwardMessages(toChatId: ChatId, fromChatId: ChatId, messageIds: MessageId[]) {
+    const from = this.chats.find((c) => c.id === fromChatId)
+    for (const id of messageIds) {
+      const original = this.find(fromChatId, id)
+      if (!original) continue
+      const origin = original.forwardedFrom ?? (from?.kind === "channel" ? { kind: "chat" as const, chatId: fromChatId } : original.sender.kind === "user" ? { kind: "user" as const, userId: original.sender.id } : { kind: "chat" as const, chatId: original.sender.id })
+      this.add({ ...message(this.nextId++, toChatId, ME, { text: "", entities: [] }, 0), content: original.content, forwardedFrom: origin })
+    }
+  }
+
+  async setDraft(chatId: ChatId, s: string, replyTo?: MessageId) {
+    const draft = s || replyTo ? { text: parseMarkdown(s), ...(replyTo ? { replyTo } : {}) } : undefined
+    this.emit({ type: "chatPatch", chatId, patch: { draft } })
+  }
+
+  async getMessage(chatId: ChatId, messageId: MessageId) {
+    const m = this.find(chatId, messageId)
+    if (!m) throw new Error("Message not found")
+    return m
+  }
+
+  async messageActions(chatId: ChatId, messageId: MessageId): Promise<MessageActions> {
+    const m = await this.getMessage(chatId, messageId)
+    const kind = this.chats.find((c) => c.id === chatId)?.kind
+    return {
+      canReply: true,
+      canEdit: m.outgoing && m.content.kind === "text",
+      canDeleteForSelf: kind === "private" || kind === "group",
+      canDeleteForAll: m.outgoing || kind === "supergroup",
+      canForward: true,
+      canGetLink: kind === "supergroup" || kind === "channel",
+    }
+  }
+
+  async messageLink(chatId: ChatId, messageId: MessageId) {
+    return `https://t.me/c/${String(chatId).replace(/^-100/, "")}/${messageId}`
+  }
+
+  toMarkdown(ft: FormattedText) {
+    return toMarkdown(ft)
+  }
+
+  /** Local titles, plus one public channel found "on the server". */
+  async searchChats(query: string) {
+    const q = query.trim().replace(/^@/, "").toLowerCase()
+    if (!q) return []
+    const ids = this.chats.filter((c) => c.title.toLowerCase().includes(q)).map((c) => c.id)
+    if ("opentui".startsWith(q) && q.length >= 3) {
+      const channel = chat(20, "OpenTUI", "channel", 0, [])
+      if (!this.chats.some((c) => c.id === 20)) {
+        this.chats.push(channel)
+        this.history.set(20, [text(30, 20, 3, "OpenTUI 0.9 is out.", 60 * 24)])
+      }
+      this.emit({ type: "chat", chat: { ...channel, lastMessage: this.history.get(20)?.at(-1) } })
+      ids.push(20)
+    }
+    return ids
   }
 
   async downloadFile() {}

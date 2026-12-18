@@ -44,11 +44,11 @@ export async function renderApp(
   return { store, ui, prefs, saved, setup, timers, quit, demo }
 }
 
-/** Find the cell position of the first occurrence of `needle` in the frame. */
-export function locate(frame: string, needle: string): { x: number; y: number } {
+/** Find the cell position of the first occurrence of `needle` in the frame, at or right of column `fromX`. */
+export function locate(frame: string, needle: string, fromX = 0): { x: number; y: number } {
   const lines = frame.split("\n")
   for (let y = 0; y < lines.length; y++) {
-    const x = lines[y]!.indexOf(needle)
+    const x = lines[y]!.indexOf(needle, fromX)
     if (x >= 0) return { x, y }
   }
   throw new Error(`"${needle}" not on screen:\n${frame}`)

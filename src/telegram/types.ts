@@ -43,6 +43,12 @@ export interface ChatPosition {
   isPinned: boolean
 }
 
+/** Unsent text kept per chat and synced to Telegram. */
+export interface Draft {
+  text: FormattedText
+  replyTo?: MessageId
+}
+
 export interface Chat {
   id: ChatId
   kind: ChatKind
@@ -54,6 +60,7 @@ export interface Chat {
   positions: ChatPosition[]
   isForum: boolean
   photo?: Photo
+  draft?: Draft
 }
 
 export interface Folder {
@@ -85,6 +92,19 @@ export type MessageContent =
 
 export type MessageSender = { kind: "user"; id: UserId } | { kind: "chat"; id: ChatId }
 
+/** Who originally sent a forwarded message. */
+export type MessageOrigin = { kind: "user"; userId: UserId } | { kind: "chat"; chatId: ChatId } | { kind: "hidden"; name: string }
+
+/** What the user may do with a message (TDLib's getMessageProperties). */
+export interface MessageActions {
+  canReply: boolean
+  canEdit: boolean
+  canDeleteForSelf: boolean
+  canDeleteForAll: boolean
+  canForward: boolean
+  canGetLink: boolean
+}
+
 export interface Message {
   id: MessageId
   chatId: ChatId
@@ -95,6 +115,13 @@ export interface Message {
   content: MessageContent
   /** True while the message is still being sent (TDLib gives it a temporary id). */
   pending?: boolean
+  /** Why sending failed, if it did. */
+  failed?: string
+  /** The message this one replies to (usually in the same chat). */
+  replyTo?: { chatId: ChatId; messageId: MessageId }
+  forwardedFrom?: MessageOrigin
+  /** Unix time of the last edit, if edited. */
+  editDate?: number
 }
 
 export type AuthState =
@@ -127,6 +154,11 @@ export type TelegramEvent =
   | { type: "folders"; folders: Folder[] }
   | { type: "newMessage"; message: Message }
   | { type: "messageSent"; oldId: MessageId; message: Message }
+  /** Sending failed; `message` carries `failed`. */
+  | { type: "messageFailed"; oldId: MessageId; message: Message }
+  | { type: "messageEdited"; chatId: ChatId; messageId: MessageId; editDate: number }
+  /** A single message fetched on its own (e.g. the target of a reply). Doesn't join the history. */
+  | { type: "messageLoaded"; message: Message }
   | { type: "messageContent"; chatId: ChatId; messageId: MessageId; content: MessageContent }
   | { type: "messagesDeleted"; chatId: ChatId; messageIds: MessageId[] }
   /** A page of history, oldest first. Produced by the store from `getHistory` results.
@@ -156,7 +188,21 @@ export interface TelegramService {
   loadChats(list: ChatListRef, limit: number): Promise<boolean>
   /** Messages older than `fromMessageId` (0 = newest), oldest first. */
   getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number): Promise<Message[]>
-  sendText(chatId: ChatId, text: string): Promise<void>
+  /** Send text written in Telegram-style markdown (**bold**, __italic__, `code`, [link](url)…). */
+  sendText(chatId: ChatId, text: string, replyTo?: MessageId): Promise<void>
+  editText(chatId: ChatId, messageId: MessageId, text: string): Promise<void>
+  deleteMessages(chatId: ChatId, messageIds: MessageId[], forEveryone: boolean): Promise<void>
+  forwardMessages(toChatId: ChatId, fromChatId: ChatId, messageIds: MessageId[]): Promise<void>
+  /** Save (or with empty text, clear) the chat's draft. */
+  setDraft(chatId: ChatId, text: string, replyTo?: MessageId): Promise<void>
+  getMessage(chatId: ChatId, messageId: MessageId): Promise<Message>
+  messageActions(chatId: ChatId, messageId: MessageId): Promise<MessageActions>
+  /** A t.me link to the message (public chats, or private supergroups for members). */
+  messageLink(chatId: ChatId, messageId: MessageId): Promise<string>
+  /** Formatted text back to the markdown the composer edits. */
+  toMarkdown(text: FormattedText): string
+  /** Chats, contacts and public usernames matching `query`, best first. Unknown chats arrive as `chat` events. */
+  searchChats(query: string): Promise<ChatId[]>
   /** Start downloading a file; progress arrives as `file` events. */
   downloadFile(fileId: number): Promise<void>
   /** Tell the backend the chat is on screen (TDLib uses this for updates and read marking). */

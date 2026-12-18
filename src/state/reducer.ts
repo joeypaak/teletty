@@ -17,6 +17,8 @@ export interface TelegramState {
   listsComplete: Record<string, boolean>
   /** Chats with unread messages, per list (by `listKey`). */
   unreadChats: Record<string, number>
+  /** Messages fetched on their own (reply targets), by `messageKey`. Kept out of the history so paging stays gap-free. */
+  loose: Record<string, Message>
   /** Errors not yet shown to the user. The UI drains these into toasts. */
   errors: string[]
 }
@@ -32,6 +34,7 @@ export const initialTelegramState = (): TelegramState => ({
   historyStart: {},
   listsComplete: {},
   unreadChats: {},
+  loose: {},
   errors: [],
 })
 
@@ -40,6 +43,13 @@ export const sameList = (a: ChatListRef, b: ChatListRef) =>
 
 /** A stable string key for a chat list: "main", "archive", "folder:3". */
 export const listKey = (l: ChatListRef) => (l.kind === "folder" ? `folder:${l.id}` : l.kind)
+
+export const messageKey = (chatId: ChatId, id: MessageId) => `${chatId}:${id}`
+
+/** A message from the loaded history or fetched on its own. */
+export function findMessage(state: TelegramState, chatId: ChatId, id: MessageId): Message | undefined {
+  return state.messages[chatId]?.find((m) => m.id === id) ?? state.loose[messageKey(chatId, id)]
+}
 
 /** Insert messages into a sorted, de-duplicated list. Replaces existing ids. */
 function mergeMessages(list: Message[], incoming: Message[]) {
@@ -114,6 +124,16 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
     case "messageSent":
       replaceMessage(state, event.message.chatId, event.oldId, () => undefined)
       reduce(state, { type: "newMessage", message: event.message })
+      return
+    case "messageFailed":
+      replaceMessage(state, event.message.chatId, event.oldId, () => undefined)
+      reduce(state, { type: "newMessage", message: event.message })
+      return
+    case "messageEdited":
+      replaceMessage(state, event.chatId, event.messageId, (m) => ({ ...m, editDate: event.editDate }))
+      return
+    case "messageLoaded":
+      state.loose[messageKey(event.message.chatId, event.message.id)] = event.message
       return
     case "messageContent":
       replaceMessage(state, event.chatId, event.messageId, (m) => ({ ...m, content: event.content }))

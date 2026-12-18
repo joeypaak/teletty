@@ -1,0 +1,226 @@
+import { afterEach, expect, test } from "bun:test"
+import { MouseButtons } from "@opentui/core/testing"
+import { locate, renderApp, type Setup } from "./helpers"
+
+let setup: Setup | undefined
+afterEach(async () => {
+  await setup?.dispose()
+  setup = undefined
+})
+
+/** Columns right of the chat list (default width 34 + divider). */
+const CHAT_X = 36
+const inChat = (f: string, text: string) => f.split("\n").some((l) => l.indexOf(text, CHAT_X) >= 0)
+const click = async (s: Setup, text: string, button: 0 | 2 = MouseButtons.LEFT, fromX = 0) => {
+  const at = locate(s.captureCharFrame(), text, fromX)
+  await s.mockMouse.click(at.x, at.y, button)
+}
+const esc = async (s: Setup) => {
+  s.mockInput.pressEscape()
+  await Bun.sleep(100) // a lone Esc is held briefly to tell it apart from escape sequences
+}
+const lastIn = (app: Awaited<ReturnType<typeof renderApp>>, chatId: number) => app.store.tg.messages[chatId]?.at(-1)
+
+// --- Composer
+
+test("Enter sends markdown; Alt+Enter starts a new line and the box grows", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await setup.mockInput.typeText("**bold** first")
+  setup.mockInput.pressKey("RETURN", { meta: true })
+  await setup.mockInput.typeText("second")
+  const frame = await setup.waitForFrame((f) => f.includes("second"))
+  expect(locate(frame, "second").y).toBe(locate(frame, "**bold** first").y + 1)
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("Write a message"))
+  const sent = lastIn(app, 10)!
+  expect(sent.content).toEqual({ kind: "text", text: { text: "bold first\nsecond", entities: [{ offset: 0, length: 4, type: { kind: "bold" } }] } })
+})
+
+test("a message that fails to send says so", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await setup.mockInput.typeText("/fail now")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("failed to send"))
+})
+
+// --- Reply, edit, delete
+
+test("right-click → Reply shows the reply bar; sending attaches it", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await app.store.actions.selectChat(11)
+  await setup.waitForFrame((f) => inChat(f, "Very 1870s of you."))
+  await click(setup, "Very 1870s of you.", MouseButtons.RIGHT, CHAT_X)
+  await setup.waitForFrame((f) => f.includes("Reply") && f.includes("Copy text"))
+  await click(setup, "Reply")
+  await setup.waitForFrame((f) => f.includes("Reply to Alice"))
+  await setup.mockInput.typeText("Guilty.")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => !f.includes("Reply to Alice") && f.includes("Guilty."))
+  expect(lastIn(app, 11)?.replyTo).toEqual({ chatId: 11, messageId: 3 })
+  // The reply quotes the original above the text.
+  const frame = setup.captureCharFrame()
+  const quote = frame.split("\n").findLastIndex((l) => l.indexOf("Alice Morse", CHAT_X) >= 0 && l.includes("Very 1870s"))
+  expect(quote).toBeGreaterThan(0)
+  expect(locate(frame, "Guilty.", CHAT_X).y).toBe(quote + 1)
+})
+
+test("↑ in the empty box edits your last message; Esc cancels and restores what you had", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  setup.mockInput.pressArrow("up")
+  await setup.waitForFrame((f) => f.includes("Edit message") && f.includes("Note to self: name it teletty."))
+  await esc(setup)
+  await setup.waitForFrame((f) => !f.includes("Edit message") && f.includes("Write a message"))
+
+  setup.mockInput.pressArrow("up")
+  await setup.waitForFrame((f) => f.includes("Edit message"))
+  setup.mockInput.pressKey("u", { ctrl: true }) // clear the line
+  await setup.mockInput.typeText("Name: __teletty__")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("Name: teletty") && f.includes("edited"))
+  expect(lastIn(app, 10)?.content).toEqual({ kind: "text", text: { text: "Name: teletty", entities: [{ offset: 6, length: 7, type: { kind: "italic" } }] } })
+})
+
+test("Ctrl+↑ selects messages; Alt+R replies, Delete asks before deleting", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await setup.mockInput.typeText("throwaway")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("throwaway") && f.includes("Write a message"))
+  setup.mockInput.pressArrow("up", { ctrl: true })
+  await setup.flush()
+  expect(app.ui.hasOverlay()).toBe(false)
+  setup.mockInput.pressKey("DELETE")
+  await setup.waitForFrame((f) => f.includes("Delete message?") && f.includes("Delete for everyone"))
+  setup.mockInput.pressEnter() // first choice
+  await setup.waitForFrame((f) => !f.includes("throwaway") && !f.includes("Delete message?"))
+
+  setup.mockInput.pressArrow("up", { ctrl: true })
+  setup.mockInput.pressKey("r", { meta: true })
+  await setup.waitForFrame((f) => f.includes("Reply to You"))
+  await esc(setup)
+  await setup.waitForFrame((f) => !f.includes("Reply to You"))
+})
+
+test("Esc cancels a reply before it goes back (narrow window)", async () => {
+  const app = await renderApp({ width: 60 })
+  setup = app.setup
+  await click(setup, "Alice")
+  await setup.waitForFrame((f) => f.includes("Write a message"))
+  setup.mockInput.pressArrow("up", { ctrl: true })
+  setup.mockInput.pressKey("r", { meta: true })
+  await setup.waitForFrame((f) => f.includes("Reply to Alice"))
+  await esc(setup)
+  await setup.waitForFrame((f) => !f.includes("Reply to Alice") && f.includes("Write a message"))
+  await esc(setup)
+  await setup.waitForFrame((f) => !f.includes("Write a message"))
+})
+
+// --- Forward, copy
+
+test("Forward picks a chat and sends it there, marked as forwarded", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await app.store.actions.selectChat(11)
+  await setup.waitForFrame((f) => inChat(f, "Very 1870s of you."))
+  await click(setup, "Very 1870s of you.", MouseButtons.RIGHT, CHAT_X)
+  await setup.waitForFrame((f) => f.includes("Forward"))
+  await click(setup, "Forward")
+  await setup.waitForFrame((f) => f.includes("Forward to…"))
+  await setup.mockInput.typeText("dev")
+  await setup.waitForFrame((f) => f.includes("TD  group"))
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("Forwarded to teletty dev"))
+  expect(app.store.tg.chats[12]?.lastMessage).toMatchObject({ forwardedFrom: { kind: "user", userId: 2 } })
+})
+
+test("Alt+C copies the selected message (or explains why it can't)", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  setup.mockInput.pressArrow("up", { ctrl: true })
+  setup.mockInput.pressKey("c", { meta: true })
+  await setup.waitForFrame(() => app.ui.toasts().length > 0)
+  expect(["Copied", "This terminal doesn't allow copying (OSC 52)"]).toContain(app.ui.toasts()[0]!.text)
+})
+
+test("the menu reveals spoilers from the keyboard", async () => {
+  const app = await renderApp({ height: 40 })
+  setup = app.setup
+  await app.store.actions.selectChat(12)
+  await setup.waitForFrame((f) => f.includes("Formatted text works"))
+  setup.mockInput.pressArrow("up", { ctrl: true })
+  setup.mockInput.pressArrow("up", { ctrl: true })
+  setup.mockInput.pressKey("m", { meta: true })
+  await setup.waitForFrame((f) => f.includes("Reveal spoilers"))
+  for (let i = 0; i < 2; i++) setup.mockInput.pressArrow("down") // Reply → Copy text → Reveal spoilers
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("secret spoiler"))
+})
+
+// --- Drafts
+
+test("unsent text becomes the chat's draft and comes back", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await setup.mockInput.typeText("half a thought")
+  await app.store.actions.selectChat(11)
+  await setup.waitForFrame((f) => f.includes("Draft: half a thought"))
+  expect(app.store.tg.chats[10]?.draft?.text.text).toBe("half a thought")
+  await app.store.actions.selectChat(10)
+  await setup.waitForFrame((f) => f.includes("half a thought") && !f.includes("Draft:"))
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame(() => app.store.tg.chats[10]?.draft === undefined)
+})
+
+test("quitting keeps the draft", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await setup.mockInput.typeText("for later")
+  setup.mockInput.pressKey("q", { ctrl: true })
+  await setup.waitForFrame(() => app.quit.called === 1)
+  expect(app.store.tg.chats[10]?.draft?.text.text).toBe("for later")
+})
+
+// --- Search
+
+test("Ctrl+K finds your chats and public channels", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  setup.mockInput.pressKey("k", { ctrl: true })
+  await setup.waitForFrame((f) => f.includes("Chats, people, @usernames"))
+  await setup.mockInput.typeText("@opentui")
+  await setup.waitForFrame((f) => f.includes("OpenTUI") && f.includes("not joined"))
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("OpenTUI 0.9 is out."))
+  expect(app.store.view.selectedChatId).toBe(20)
+})
+
+test("search: ↓ and Enter open a local result", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  setup.mockInput.pressKey("k", { ctrl: true })
+  await setup.waitForFrame((f) => f.includes("Chats, people, @usernames"))
+  setup.mockInput.pressArrow("down")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("Very 1870s"))
+  expect(app.store.view.selectedChatId).toBe(11)
+})
+
+// --- Grouping and avatars
+
+test("a sender's consecutive messages form one block, with their picture in groups", async () => {
+  const app = await renderApp({ height: 40 })
+  setup = app.setup
+  await app.store.actions.selectChat(12)
+  const frame = await setup.waitForFrame((f) => f.includes("#119 On it."))
+  const lines = frame.split("\n")
+  const y119 = locate(frame, "#119").y
+  // #119 and #120 are both Alice's, a few minutes apart: no header or gap between them.
+  expect(locate(frame, "#120").y).toBe(y119 + 1)
+  expect(lines[y119 - 1]).toContain("Alice Morse")
+  expect(lines[y119]).toContain("AM") // her initials beside the block
+  expect(lines[y119 + 1]).not.toContain("AM")
+})

@@ -15,8 +15,9 @@ Every product and technical decision is in `docs/PLAN.md`. Read it before changi
 - `src/state/store.ts`: the Solid store and actions. Actions call `TelegramService` and feed results back in as events.
 - `src/state/ui.ts`: UI-only state (overlay stack, toasts).
 - `src/state/prefs.ts`: in-app choices (sidebar visibility and width, message layout, wallpaper), saved to `preferences.json`; config.toml supplies the defaults and is never written.
-- `src/state/selectors.ts`: derived data (chat ordering, display names, previews).
-- `src/ui/`: components. `theme.tsx` holds the color tokens, `keys.ts` the shortcut table, `overlay-host.tsx` the dialogs, `toast-host.tsx` the toasts, `messages.tsx` the list and bubble layouts, `wallpapers.ts` ASCII-art wallpapers, `avatar.tsx` profile pictures with an initials fallback, `rich-text.tsx` TDLib entities → styled text, `auth-screen.tsx` QR/phone login, `folder-tabs.tsx` the folder bar, `secret-input.tsx` the masked password field.
+- `src/state/selectors.ts`: derived data (chat ordering, display names, previews, message grouping).
+- `src/state/compose.ts`: the message box's state (text, reply, edit, selected message, revealed spoilers).
+- `src/ui/`: components. `theme.tsx` holds the color tokens, `keys.ts` the shortcut table, `overlay-host.tsx` the dialogs, `toast-host.tsx` the toasts, `messages.tsx` the list and bubble layouts, `wallpapers.ts` ASCII-art wallpapers, `avatar.tsx` profile pictures with an initials fallback, `rich-text.tsx` TDLib entities → styled text, `auth-screen.tsx` QR/phone login, `folder-tabs.tsx` the folder bar, `secret-input.tsx` the masked password field, `composer.tsx` the message box, `menu.tsx` menus and choice dialogs, `chat-picker.tsx` Ctrl+K search and the forward picker, `open.ts` opening links.
 - `src/config/`: XDG paths, `config.toml` parsing, API credentials, keychain database key.
 - `src/log.ts`: file logger. Nothing may write to stdout/stderr while the UI runs.
 
