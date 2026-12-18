@@ -31,7 +31,7 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Esc, or click ←    | Back (archive, or the chat list in narrow windows) |
 | Scroll up          | Load older messages |
 | Click a message    | Reveal its spoilers |
-| Ctrl+K             | Search chats, people and @usernames |
+| Ctrl+K, or click the search box | Search chats, people and @usernames (↑/↓, Enter; Esc clears) |
 | Alt+S, or click < or > | Show/hide the chat list |
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
 | Alt+L, or click "Bubbles"/"List" | Switch message layout |

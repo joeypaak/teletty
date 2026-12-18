@@ -13,14 +13,14 @@ import type { UiStore } from "./state/ui"
 import { AuthScreen } from "./ui/auth-screen"
 import { ChatView } from "./ui/chat-view"
 import type { AvatarDisplay } from "./ui/avatar"
-import { HelpOverlay } from "./ui/help"
+import { helpWidth, HelpOverlay } from "./ui/help"
 import { ChatPicker } from "./ui/chat-picker"
 import { folderTabs } from "./ui/folder-tabs"
 import { Menu, type MenuItem } from "./ui/menu"
 import { openExternal } from "./ui/open"
 import { links, plainText } from "./telegram/text"
 import type { Message, MessageActions } from "./telegram/types"
-import { bindingsFor, type CommandName } from "./ui/keys"
+import { bindingsFor, formatKey, type CommandName } from "./ui/keys"
 import { OverlayHost } from "./ui/overlay-host"
 import { ResizeHandle } from "./ui/resize-handle"
 import { Sidebar } from "./ui/sidebar"
@@ -244,6 +244,21 @@ function App(props: AppProps) {
     if (m) fn(m, await actions.messageActions(m.chatId, m.id))
   }
 
+  // --- Search box at the top of the chat list. Focus moves between it and the message box.
+  const [searchFocused, setSearchFocused] = createSignal(false)
+  const [searchQuery, setSearchQuery] = createSignal("")
+  const sidebarShown = () => (narrow() ? !chatOpen() : prefs.sidebarVisible)
+  const endSearch = () => {
+    setSearchQuery("")
+    setSearchFocused(false)
+  }
+  /** Ctrl+K: the search box when the chat list is on screen, else the search dialog. */
+  const focusSearch = () => {
+    if (narrow() && chatOpen()) setChatOpen(false)
+    if (!sidebarShown()) return openSearch()
+    setSearchFocused(true)
+  }
+
   const openSearch = () => {
     if (ui.hasOverlay()) return
     let close = () => {}
@@ -310,14 +325,17 @@ function App(props: AppProps) {
   )
 
   const openHelp = () => {
-    if (!ui.hasOverlay()) ui.openOverlay({ placement: "center", title: "Keyboard shortcuts", width: 56, render: () => <HelpOverlay keys={props.keys} /> })
+    if (!ui.hasOverlay()) ui.openOverlay({ placement: "center", title: "Keyboard shortcuts", width: helpWidth(dims().width), render: () => <HelpOverlay keys={props.keys} /> })
   }
 
   // App-wide commands. Chat navigation is off while a dialog is open.
   useBindings(() => {
     const overlay = ui.hasOverlay()
     const names: CommandName[] = overlay ? ["app.quit", "overlay.close"] : ["app.quit", "app.help"]
-    if (!overlay && tg.auth.kind === "ready") {
+    if (!overlay && tg.auth.kind === "ready" && searchFocused()) {
+      // Typing goes to the search box; ↑/↓/Enter are the results' (bound in the sidebar).
+      names.push("search.cancel")
+    } else if (!overlay && tg.auth.kind === "ready") {
       names.push("chat.next", "chat.prev", "folder.next", "folder.prev", "chats.archive", "chats.archiveRow", "view.layout", "view.wallpaper", "search.open")
       if (!narrow()) names.push("sidebar.toggle", "sidebar.wider", "sidebar.narrower")
       const chatShown = store.view.selectedChatId !== undefined && (!narrow() || chatOpen())
@@ -326,8 +344,9 @@ function App(props: AppProps) {
         if (compose.state.selected !== undefined) names.push("message.menu", "message.reply", "message.edit", "message.forward", "message.copy", "message.delete")
         else if (!compose.state.text && compose.state.editing === undefined) names.push("message.editLast")
       }
-      // Esc: cancel the selection, edit or reply first; then go back.
+      // Esc: cancel the selection, edit or reply first; then clear a search; then go back.
       if (chatShown && compose.canCancel()) names.push("message.cancel")
+      else if (searchQuery()) names.push("search.cancel")
       else if (canGoBack()) names.push("chat.back")
       if (narrow() && !chatOpen() && store.view.selectedChatId !== undefined) names.push("chat.open")
     }
@@ -344,7 +363,8 @@ function App(props: AppProps) {
         { name: "view.layout", run: () => props.prefs.update({ messageLayout: prefs.messageLayout === "bubbles" ? "list" : "bubbles" }) },
         { name: "view.wallpaper", run: pickWallpaper },
         { name: "chat.back", run: back },
-        { name: "search.open", run: openSearch },
+        { name: "search.open", run: focusSearch },
+        { name: "search.cancel", run: endSearch },
         { name: "message.selectPrev", run: () => moveMessageSelection(-1) },
         { name: "message.selectNext", run: () => moveMessageSelection(1) },
         { name: "message.cancel", run: () => compose.cancel() },
@@ -377,7 +397,28 @@ function App(props: AppProps) {
     <box width={dims().width} height={dims().height} flexDirection="row" backgroundColor={theme().bg}>
       <Show when={tg.auth.kind === "ready"} fallback={<AuthScreen store={store} focused={!ui.hasOverlay()} />}>
         <Show when={narrow() ? !chatOpen() : prefs.sidebarVisible}>
-          <Sidebar store={store} prefs={props.prefs} width={narrow() ? dims().width : sidebarWidth()} account={account()} avatars={avatars()} onOpen={openChat} />
+          <Sidebar
+            store={store}
+            prefs={props.prefs}
+            width={narrow() ? dims().width : sidebarWidth()}
+            account={account()}
+            avatars={avatars()}
+            onOpen={(id) => {
+              setSearchFocused(false)
+              openChat(id)
+            }}
+            search={{
+              focused: searchFocused() && !ui.hasOverlay(),
+              query: searchQuery(),
+              setQuery: setSearchQuery,
+              onFocus: () => setSearchFocused(true),
+              onPick: (id) => {
+                endSearch()
+                openChat(id)
+              },
+              hint: props.keys["search.open"][0] && formatKey(props.keys["search.open"][0]),
+            }}
+          />
           <Show when={!narrow()}>
             <ResizeHandle onResize={(x) => resizeSidebar(x, false)} onDone={() => resizeSidebar(sidebarWidth())} />
           </Show>
@@ -392,7 +433,8 @@ function App(props: AppProps) {
           store={store}
           prefs={props.prefs}
           wallpapers={props.wallpapers}
-          focused={!ui.hasOverlay()}
+          focused={!ui.hasOverlay() && !searchFocused()}
+          onActivate={() => setSearchFocused(false)}
           keys={props.keys}
           avatars={avatars()}
           onToggleSidebar={toggleSidebar}

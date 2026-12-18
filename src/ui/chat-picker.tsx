@@ -1,5 +1,5 @@
 import { useBindings } from "@opentui/keymap/solid"
-import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, Show, type Accessor } from "solid-js"
 import { chatsInList } from "../state/selectors"
 import type { AppStore } from "../state/store"
 import type { Chat, ChatId } from "../telegram/types"
@@ -10,6 +10,37 @@ import { useTheme } from "./theme"
 const MAX_RESULTS = 8
 
 /**
+ * Chats matching `query`: your chats by title at once, then Telegram's answer (contacts,
+ * public @usernames) appended. Answers to older queries are dropped. Empty query: recent chats.
+ */
+export function createChatSearch(store: AppStore, query: Accessor<string>, limit = MAX_RESULTS): Accessor<Chat[]> {
+  const { tg } = store
+  const [remote, setRemote] = createSignal<ChatId[]>([])
+  let seq = 0
+  createEffect(
+    on(query, (q) => {
+      const mine = ++seq
+      setRemote([])
+      if (!q.trim()) return
+      void store.actions.searchChats(q).then((ids) => {
+        if (mine === seq) setRemote(ids)
+      })
+    }),
+  )
+  return createMemo((): Chat[] => {
+    const q = query().trim().replace(/^@/, "").toLowerCase()
+    const recent = chatsInList(tg, { kind: "main" })
+    if (!q) return recent.slice(0, limit)
+    const out = recent.filter((c) => c.title.toLowerCase().includes(q))
+    for (const id of remote()) {
+      const c = tg.chats[id]
+      if (c && !out.some((o) => o.id === id)) out.push(c)
+    }
+    return out.slice(0, limit)
+  })
+}
+
+/**
  * Type to find a chat: your chats match instantly by title, then Telegram adds contacts
  * and public @usernames. ↑/↓ or hover to highlight, Enter or click to pick.
  * Used by Ctrl+K search and by Forward.
@@ -18,34 +49,9 @@ export function ChatPicker(props: { store: AppStore; avatars: AvatarDisplay; wid
   const theme = useTheme()
   const { tg } = props.store
   const [query, setQuery] = createSignal("")
-  const [remote, setRemote] = createSignal<ChatId[]>([])
   const [active, setActive] = createSignal(0)
-  let seq = 0
-
-  // Server search for every change; answers to older queries are dropped.
-  createEffect(
-    on(query, (q) => {
-      const mine = ++seq
-      setRemote([])
-      setActive(0)
-      if (!q.trim()) return
-      void props.store.actions.searchChats(q).then((ids) => {
-        if (mine === seq) setRemote(ids)
-      })
-    }),
-  )
-
-  const results = createMemo((): Chat[] => {
-    const q = query().trim().replace(/^@/, "").toLowerCase()
-    const recent = chatsInList(tg, { kind: "main" })
-    if (!q) return recent.slice(0, MAX_RESULTS)
-    const out = recent.filter((c) => c.title.toLowerCase().includes(q))
-    for (const id of remote()) {
-      const c = tg.chats[id]
-      if (c && !out.some((o) => o.id === id)) out.push(c)
-    }
-    return out.slice(0, MAX_RESULTS)
-  })
+  const results = createChatSearch(props.store, query)
+  createEffect(on(query, () => setActive(0)))
 
   const pick = (i: number) => {
     const c = results()[i]

@@ -48,7 +48,12 @@ test("F1 opens the shortcuts dialog; Esc closes it", async () => {
   const app = await renderApp()
   setup = app.setup
   setup.mockInput.pressKey("F1")
-  await setup.waitForFrame((f) => f.includes("Keyboard shortcuts"))
+  await setup.waitForFrame((f) => f.includes("Keyboard shortcuts") && f.includes("Ctrl+Q"))
+  // Taller than the screen here: ↓ scrolls to the rest.
+  for (let i = 0; i < 40 && !setup.captureCharFrame().includes("Alt+↓"); i++) {
+    setup.mockInput.pressArrow("down")
+    await setup.flush()
+  }
   expect(setup.captureCharFrame()).toContain("Alt+↓")
   setup.mockInput.pressEscape()
   await Bun.sleep(100) // a lone Esc is held briefly to tell it apart from escape sequences
@@ -100,4 +105,11 @@ test("Ctrl+Q quits", async () => {
   setup.mockInput.pressKey("q", { ctrl: true })
   await setup.flush()
   expect(app.quit.called).toBe(1)
+})
+test("wide windows show the shortcuts in two columns, all at once", async () => {
+  const app = await renderApp({ width: 140, height: 40 })
+  setup = app.setup
+  setup.mockInput.pressKey("F1")
+  const frame = await setup.waitForFrame((f) => f.includes("Keyboard shortcuts"))
+  for (const key of ["Ctrl+Q", "Alt+↓", "Ctrl+K", "Alt+R"]) expect(frame).toContain(key)
 })

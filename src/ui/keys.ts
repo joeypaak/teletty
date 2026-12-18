@@ -28,6 +28,7 @@ export const commandSpecs = {
   "folder.prev": { title: "Previous folder", group: "Chats", keys: ["ctrl+pageup"] },
   "chats.archive": { title: "Open/close archived chats", group: "Chats", keys: ["alt+a"] },
   "search.open": { title: "Search chats and people", group: "Chats", keys: ["ctrl+k"] },
+  "search.cancel": { title: "Clear the search", group: "Chats", keys: ["escape"] },
   "message.selectPrev": { title: "Select the previous message", group: "Messages", keys: ["ctrl+up"] },
   "message.selectNext": { title: "Select the next message", group: "Messages", keys: ["ctrl+down"] },
   "message.menu": { title: "Actions for the selected message", group: "Messages", keys: ["alt+m", "shift+f10"] },

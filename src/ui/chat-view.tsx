@@ -65,6 +65,8 @@ export interface ChatViewProps {
   onPickWallpaper: () => void
   /** Right-click on a message at screen cell (x, y). */
   onMessageMenu: (m: Message, x: number, y: number) => void
+  /** Any click in the chat: the message box takes the keyboard back (e.g. from the search box). */
+  onActivate?: () => void
 }
 
 /** Rows from the top at which scrolling up starts loading older messages. */
@@ -232,7 +234,14 @@ export function ChatView(props: ChatViewProps) {
   )
 
   return (
-    <box flexGrow={1} minWidth={0} height="100%" flexDirection="column" backgroundColor={bubbles() ? theme().chatBackdrop : theme().bg}>
+    <box
+      flexGrow={1}
+      minWidth={0}
+      height="100%"
+      flexDirection="column"
+      backgroundColor={bubbles() ? theme().chatBackdrop : theme().bg}
+      onMouseDown={() => props.onActivate?.()}
+    >
       <Show
         when={chat()}
         fallback={

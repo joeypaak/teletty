@@ -1,5 +1,6 @@
 import type { ScrollBoxRenderable } from "@opentui/core"
-import { createSignal, For, onCleanup, Show } from "solid-js"
+import { useBindings } from "@opentui/keymap/solid"
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js"
 import type { PrefsStore } from "../state/prefs"
 import { listKey } from "../state/reducer"
 import { chatsInList, previewText } from "../state/selectors"
@@ -7,6 +8,7 @@ import { plainText } from "../telegram/text"
 import type { AppStore } from "../state/store"
 import type { Chat, ChatId, ConnectionState } from "../telegram/types"
 import { Avatar, AVATAR, type AvatarDisplay } from "./avatar"
+import { createChatSearch } from "./chat-picker"
 import { FolderTabs, folderTabs } from "./folder-tabs"
 import { ellipsize, listTime } from "./format"
 import { useTheme } from "./theme"
@@ -41,6 +43,63 @@ interface SidebarProps {
   avatars: AvatarDisplay
   /** A chat row was clicked. In the narrow layout this also switches to the chat. */
   onOpen: (chatId: ChatId) => void
+  search: SearchBox
+}
+
+/** The search box at the top of the list. The app owns it so Ctrl+K and Esc can reach it. */
+export interface SearchBox {
+  focused: boolean
+  query: string
+  setQuery: (q: string) => void
+  /** Clicked into the box. */
+  onFocus: () => void
+  /** A result was picked (click or Enter): open it and leave search. */
+  onPick: (chatId: ChatId) => void
+  /** Hint shown on the right of the box, e.g. "Ctrl+K". */
+  hint?: string
+}
+
+/**
+ * Search box replacing the app title. Typing swaps the chat list for results;
+ * ↑/↓ move, Enter or click opens, Esc (bound in the app) clears.
+ */
+function SearchField(props: { box: SearchBox; width: number }) {
+  const theme = useTheme()
+  return (
+    <box flexShrink={0} paddingLeft={2} paddingRight={2} paddingTop={1}>
+      <box
+        flexDirection="row"
+        gap={1}
+        paddingLeft={1}
+        paddingRight={1}
+        backgroundColor={theme().input}
+        onMouseDown={() => props.box.onFocus()}
+      >
+        <text fg={props.box.focused ? theme().accent : theme().faint} flexShrink={0}>
+          ⌕
+        </text>
+        <box flexGrow={1} minWidth={0}>
+          <input
+            value={props.box.query}
+            focused={props.box.focused}
+            placeholder="Search"
+            backgroundColor={theme().input}
+            focusedBackgroundColor={theme().input}
+            textColor={theme().text}
+            focusedTextColor={theme().text}
+            placeholderColor={theme().faint}
+            cursorColor={theme().accent}
+            onInput={props.box.setQuery}
+          />
+        </box>
+        <Show when={!props.box.focused && !props.box.query && props.box.hint && props.width >= 28}>
+          <text fg={theme().faint} flexShrink={0}>
+            {props.box.hint}
+          </text>
+        </Show>
+      </box>
+    </box>
+  )
 }
 
 /** Left panel: folder tabs (or the archive's title), the chat list, and account status. */
@@ -53,6 +112,32 @@ export function Sidebar(props: SidebarProps) {
   const inArchive = () => view.list.kind === "archive"
   const showArchiveRow = () => view.list.kind === "main" && prefs.archive !== "hidden" && archived().length > 0
   const tabs = () => folderTabs(tg.folders)
+  const searching = () => props.search.query.trim() !== ""
+  const results = createChatSearch(props.store, () => props.search.query, 30)
+  const [active, setActive] = createSignal(0)
+  createEffect(on(() => props.search.query, () => setActive(0)))
+  useBindings(() =>
+    props.search.focused
+      ? {
+          commands: [
+            { name: "search.up", run: () => setActive((a) => Math.max(0, a - 1)) },
+            { name: "search.down", run: () => setActive((a) => Math.min(results().length - 1, a + 1)) },
+            {
+              name: "search.pick",
+              run: () => {
+                const c = results()[active()]
+                if (c) props.search.onPick(c.id)
+              },
+            },
+          ],
+          bindings: [
+            { key: "up", cmd: "search.up" },
+            { key: "down", cmd: "search.down" },
+            { key: "return", cmd: "search.pick" },
+          ],
+        }
+      : { commands: [], bindings: [] },
+  )
 
   const attach = (el: ScrollBoxRenderable) => {
     const check = () => {
@@ -68,12 +153,8 @@ export function Sidebar(props: SidebarProps) {
         when={inArchive()}
         fallback={
           <>
-            <box flexShrink={0} height={2} paddingLeft={2} paddingRight={2} paddingTop={1}>
-              <text fg={theme().text}>
-                <b>teletty</b>
-              </text>
-            </box>
-            <Show when={tabs().length > 1}>
+            <SearchField box={props.search} width={props.width} />
+            <Show when={tabs().length > 1 && !searching()}>
               <box flexShrink={0} paddingTop={1}>
                 <FolderTabs tabs={tabs()} current={view.list} unread={tg.unreadChats} onSelect={actions.selectList} />
               </box>
@@ -90,11 +171,27 @@ export function Sidebar(props: SidebarProps) {
       </Show>
 
       <scrollbox ref={attach} flexGrow={1} marginTop={1} scrollbarOptions={{ visible: false }}>
-        <Show when={showArchiveRow()}>
-          <ArchiveRow {...props} archived={archived()} />
+        <Show
+          when={!searching()}
+          fallback={
+            <>
+              <For each={results()}>
+                {(chat, i) => <ChatRow {...props} chat={chat} highlighted={active() === i()} onOpen={props.search.onPick} onHover={() => setActive(i())} />}
+              </For>
+              <Show when={results().length === 0}>
+                <box paddingLeft={2} paddingTop={1}>
+                  <text fg={theme().faint}>Searching…</text>
+                </box>
+              </Show>
+            </>
+          }
+        >
+          <Show when={showArchiveRow()}>
+            <ArchiveRow {...props} archived={archived()} />
+          </Show>
+          <For each={chats()}>{(chat) => <ChatRow {...props} chat={chat} />}</For>
         </Show>
-        <For each={chats()}>{(chat) => <ChatRow {...props} chat={chat} />}</For>
-        <Show when={chats().length === 0 && tg.listsComplete[listKey(view.list)]}>
+        <Show when={!searching() && chats().length === 0 && tg.listsComplete[listKey(view.list)]}>
           <box paddingLeft={2} paddingTop={1}>
             <text fg={theme().faint}>No chats here.</text>
           </box>
@@ -111,12 +208,13 @@ export function Sidebar(props: SidebarProps) {
   )
 }
 
-function ChatRow(props: SidebarProps & { chat: Chat }) {
+function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHover?: () => void }) {
   const theme = useTheme()
   const { tg, view, actions } = props.store
   const chat = props.chat
   const hasAvatar = () => props.avatars !== "off"
-  const selected = () => chat.id === view.selectedChatId
+  // In search results the keyboard highlight decides; otherwise the open chat.
+  const selected = () => (props.highlighted !== undefined ? props.highlighted : chat.id === view.selectedChatId)
   // Row = padding (2 left, 2 right) + avatar and gap; the rest is shared by text and the right-hand item.
   const inner = () => props.width - 4 - (hasAvatar() ? AVATAR.width + 1 : 0)
   const time = () => (chat.lastMessage ? listTime(chat.lastMessage.date) : "")
@@ -137,6 +235,7 @@ function ChatRow(props: SidebarProps & { chat: Chat }) {
       flexShrink={0}
       backgroundColor={selected() ? theme().selectedBg : undefined}
       onMouseDown={() => props.onOpen(chat.id)}
+      onMouseOver={props.onHover}
     >
       <Show when={hasAvatar()}>
         <Avatar id={chat.id} title={chat.title} photo={chat.photo} tg={tg} display={props.avatars} onNeedFile={actions.downloadFile} />

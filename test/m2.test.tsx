@@ -186,20 +186,59 @@ test("quitting keeps the draft", async () => {
 
 // --- Search
 
-test("Ctrl+K finds your chats and public channels", async () => {
+/** The chat list column only. */
+const list = (f: string) => f.split("\n").map((l) => l.slice(0, CHAT_X - 2)).join("\n")
+
+test("the search box sits at the top of the list; typing filters it and finds public channels", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  const frame = setup.captureCharFrame()
+  expect(frame).not.toMatch(/^\s*teletty\s*│/m) // no app title any more
+  expect(list(frame)).toContain("Search")
+  expect(list(frame)).toContain("Ctrl+K")
+  setup.mockInput.pressKey("k", { ctrl: true })
+  await setup.mockInput.typeText("@opentui")
+  await setup.waitForFrame((f) => list(f).includes("OpenTUI") && !list(f).includes("Saved Messages"))
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("OpenTUI 0.9 is out.") && list(f).includes("Saved Messages"))
+  expect(app.store.view.selectedChatId).toBe(20)
+  // Back in the message box: typing goes there.
+  await setup.mockInput.typeText("hi")
+  await setup.waitForFrame((f) => f.split("\n").some((l) => l.indexOf("┃ hi", CHAT_X - 2) >= 0))
+})
+
+test("clicking the search box focuses it; ↓ and Enter open a result; Esc clears", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await click(setup, "Search")
+  await setup.mockInput.typeText("e") // Saved Messages, Alice, teletty dev
+  await setup.waitForFrame((f) => list(f).includes("teletty dev") && !list(f).includes("All chats"))
+  setup.mockInput.pressArrow("down")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((f) => f.includes("Very 1870s") && list(f).includes("All chats"))
+  expect(app.store.view.selectedChatId).toBe(11)
+
+  await click(setup, "Search")
+  await setup.mockInput.typeText("zzz")
+  await setup.waitForFrame((f) => list(f).includes("zzz") && !list(f).includes("All chats"))
+  await esc(setup)
+  await setup.waitForFrame((f) => !list(f).includes("zzz") && list(f).includes("All chats"))
+})
+
+test("clicking into the chat gives the keyboard back to the message box", async () => {
   const app = await renderApp()
   setup = app.setup
   setup.mockInput.pressKey("k", { ctrl: true })
-  await setup.waitForFrame((f) => f.includes("Chats, people, @usernames"))
-  await setup.mockInput.typeText("@opentui")
-  await setup.waitForFrame((f) => f.includes("OpenTUI") && f.includes("not joined"))
-  setup.mockInput.pressEnter()
-  await setup.waitForFrame((f) => f.includes("OpenTUI 0.9 is out."))
-  expect(app.store.view.selectedChatId).toBe(20)
+  await setup.mockInput.typeText("ali")
+  await setup.waitForFrame((f) => list(f).includes("ali"))
+  await click(setup, "Write a message")
+  await setup.mockInput.typeText("typed")
+  await setup.waitForFrame((f) => f.split("\n").some((l) => l.indexOf("┃ typed", CHAT_X - 2) >= 0))
+  expect(list(setup.captureCharFrame())).toContain("ali") // the search stays until cleared
 })
 
-test("search: ↓ and Enter open a local result", async () => {
-  const app = await renderApp()
+test("with the chat list hidden, Ctrl+K opens the search dialog instead", async () => {
+  const app = await renderApp({ prefs: { sidebarVisible: false } })
   setup = app.setup
   setup.mockInput.pressKey("k", { ctrl: true })
   await setup.waitForFrame((f) => f.includes("Chats, people, @usernames"))
