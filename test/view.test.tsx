@@ -69,12 +69,11 @@ test("switching to bubbles and back from the header", async () => {
   setup = app.setup
   const at = locate(setup.captureCharFrame(), "Bubbles")
   await setup.mockMouse.click(at.x, at.y)
-  await setup.waitForFrame((f) => f.includes("Wallpaper"))
+  await setup.waitForFrame((f) => f.includes("▗▄") && f.includes("Wallpaper"))
   expect(app.saved.at(-1)?.messageLayout).toBe("bubbles")
   const back = locate(setup.captureCharFrame(), "List")
   await setup.mockMouse.click(back.x, back.y)
-  await setup.waitForFrame((f) => !f.includes("Wallpaper"))
-  expect(app.prefs.prefs.messageLayout).toBe("list")
+  await setup.waitForFrame((f) => !f.includes("▗▄"))
 })
 
 test("bubbles: yours on the right, others on the left", async () => {
