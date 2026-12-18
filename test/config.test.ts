@@ -64,8 +64,8 @@ test("missing theme falls back with a warning", () => {
   expect(theme).toBe(builtinThemes.light)
   expect(warning).toContain("ghost")
 })
-test("the five color schemes work as presets and custom theme bases", () => {
-  for (const name of ["nord", "everforest", "dracula", "one-dark", "github"] as const) {
+test("the color schemes work as presets and custom theme bases", () => {
+  for (const name of ["nord", "everforest", "dracula", "one-dark", "github", "synthwave-84"] as const) {
     const { config, warnings } = parseConfig({ theme: name, themes: { mine: { base: name, accent: "#123456" } } })
     expect(warnings).toEqual([])
     expect(resolveTheme(config, "light").theme).toBe(builtinThemes[name])

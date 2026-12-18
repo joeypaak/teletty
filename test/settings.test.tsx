@@ -116,7 +116,7 @@ test("the theme picker shows palette samples and applies each preset without clo
   const app = await renderApp()
   s = app.setup
   await click("Settings")
-  for (const [label, name] of [["Nord", "nord"], ["Everforest", "everforest"], ["Dracula", "dracula"], ["One Dark", "one-dark"], ["GitHub", "github"]] as const) {
+  for (const [label, name] of [["Nord", "nord"], ["Everforest", "everforest"], ["Dracula", "dracula"], ["One Dark", "one-dark"], ["GitHub", "github"], ["SynthWave '84", "synthwave-84"]] as const) {
     await click("Theme")
     const row = locate(s.captureCharFrame(), label)
     expect(s.captureCharFrame().split("\n")[row.y]).toContain("██████████")

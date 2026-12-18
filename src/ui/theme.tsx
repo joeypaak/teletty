@@ -191,6 +191,12 @@ export const builtinThemes: Record<BuiltinTheme, Theme> = {
     selectedBg: "#1F416B", bubbleOut: "#122D4A", wallpaper: "#1E2732",
     link: "#79C0FF", code: "#D2A8FF", success: "#3FB950", warning: "#D29922", error: "#F85149",
   }),
+  "synthwave-84": scheme("synthwave-84", {
+    bg: "#262335", surface: "#2D2940", surfaceHigh: "#36304B", input: "#201D2E", divider: "#51486A",
+    text: "#F8F8F2", muted: "#C4B9DB", faint: "#A096BA", accent: "#FF7EDB",
+    selectedBg: "#623C73", bubbleOut: "#453258", wallpaper: "#403450",
+    link: "#36F9F6", code: "#FEDE5D", success: "#72F1B8", warning: "#FF8B39", error: "#FE4450",
+  }),
 }
 
 /** Telegram's per-peer accent colors, used for avatar initials and sender names. Same in every theme. */

@@ -10,7 +10,7 @@ export type AvatarMode = "auto" | "photos" | "initials" | "off"
 
 export const themeNames = {
   dark: "Dark", light: "Light", nord: "Nord", everforest: "Everforest",
-  dracula: "Dracula", "one-dark": "One Dark", github: "GitHub",
+  dracula: "Dracula", "one-dark": "One Dark", github: "GitHub", "synthwave-84": "SynthWave '84",
 } as const
 export type BuiltinTheme = keyof typeof themeNames
 export const isBuiltinTheme = (name: unknown): name is BuiltinTheme => typeof name === "string" && Object.hasOwn(themeNames, name)

@@ -60,7 +60,7 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 Override any of them in `~/.config/teletty/config.toml`:
 
 ```toml
-theme = "auto"              # auto | dark | light | nord | everforest | dracula | one-dark | github | <custom>
+theme = "auto"              # auto | dark | light | nord | everforest | dracula | one-dark | github | synthwave-84 | <custom>
 
 [layout]
 chat_list_width = 34
@@ -90,7 +90,7 @@ accent = "#ff79c6"
 
 Click **Settings** next to your account or press **F2**, even with the sidebar hidden. Use ↑/↓ and Enter or click a setting. **← Settings** or Esc returns from a choice. Selecting a wallpaper switches to bubbles. **Restore defaults…** restores the configuration loaded at startup after confirmation.
 
-**F2 → Theme** shows color samples for Nord, Everforest (Dark Medium), Dracula, One Dark and GitHub (Dark). Automatic follows your terminal’s light or dark background. Use the lowercase names above for either `theme` or a custom theme’s `base` (except `auto`). Existing custom themes with the same names as these five presets take precedence.
+**F2 → Theme** shows color samples for Nord, Everforest (Dark Medium), Dracula, One Dark, GitHub (Dark) and SynthWave '84. Automatic follows your terminal’s light or dark background. Use the lowercase names above for either `theme` or a custom theme’s `base` (except `auto`). Existing custom themes with the same names as these presets take precedence.
 
 Theme, profile pictures, media display, chat list width and visibility, layout, wallpaper and archive row choices are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
 
