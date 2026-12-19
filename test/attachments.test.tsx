@@ -2,8 +2,9 @@ import { afterEach, expect, test } from "bun:test"
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
-import { cleanFilePath, detectAttachmentKind, inspectAttachment, MAX_PHOTO_BYTES } from "../src/ui/attachments"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { cleanFilePath, detectAttachmentKind, inspectAttachment, MAX_PHOTO_BYTES, parsePastedFilePaths } from "../src/ui/attachments"
+import { parseUriList, type ClipboardContent } from "../src/ui/image-clipboard"
 import { locate, renderApp, type Setup } from "./helpers"
 
 const demoAssets = fileURLToPath(new URL("../assets/demo/", import.meta.url))
@@ -205,4 +206,130 @@ test("Attach picker scrolls long directories with keyboard and mouse wheel", asy
   setup.mockInput.pressEnter()
   await waitForAsyncFrame(setup, (f) => !f.includes("Attach file") && f.includes("Add a caption…"))
   expect(setup.captureCharFrame()).toContain("file-25.txt")
+})
+
+test("parsePastedFilePaths and parseUriList detect local files without hijacking plain text", () => {
+  const dir = mkdtempSync(join(tmpdir(), "teletty-paste-paths-"))
+  const plain = join(dir, "photo.png")
+  const spaced = join(dir, "my photo.png")
+  writeFileSync(plain, "png")
+  writeFileSync(spaced, "png")
+
+  expect(parsePastedFilePaths(plain)).toEqual([plain])
+  expect(parsePastedFilePaths(`'${spaced}'`)).toEqual([spaced])
+  expect(parsePastedFilePaths(spaced)).toEqual([spaced])
+  expect(parsePastedFilePaths(`${spaced.replaceAll(" ", "\\ ")} `)).toEqual([spaced])
+  expect(parsePastedFilePaths(pathToFileURL(spaced).href)).toEqual([spaced])
+  expect(parsePastedFilePaths(`'${plain}' '${spaced}'`)).toEqual([plain, spaced])
+  expect(parsePastedFilePaths(`${plain}\n${spaced}`)).toEqual([plain, spaced])
+
+  // Ordinary text, URLs, folders, missing paths, and mixed text must not be treated as attachments.
+  expect(parsePastedFilePaths("hello world")).toEqual([])
+  expect(parsePastedFilePaths("https://example.com/photo.png")).toEqual([])
+  expect(parsePastedFilePaths(dir)).toEqual([])
+  expect(parsePastedFilePaths(join(dir, "missing.png"))).toEqual([])
+  expect(parsePastedFilePaths(`check ${plain}`)).toEqual([])
+
+  const uriList = `# comment\n${pathToFileURL(plain).href}\r\nhttps://example.com\n${pathToFileURL(spaced).href}\n`
+  expect(parseUriList(uriList)).toEqual([plain, spaced])
+})
+
+test("Ctrl+V and Cmd+V paste clipboard images, files, and text in the composer", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "teletty-ctrlv-"))
+  const doc = join(dir, "spec.pdf")
+  writeFileSync(doc, "PDF bytes")
+  const png = await new Bun.Image(Bun.file(join(demoAssets, "life.jpg"))).png().bytes()
+
+  let clip: ClipboardContent | null = null
+  const app = await renderApp({
+    width: 110,
+    height: 34,
+    kittyKeyboard: true,
+    readClipboard: async () => clip,
+  })
+  setup = app.setup
+
+  // Empty clipboard shows a warning.
+  setup.mockInput.pressKey("v", { ctrl: true })
+  await setup.waitForFrame((f) => f.includes("Clipboard is empty"))
+
+  // Ctrl+V with an image stages a PNG attachment.
+  clip = { kind: "image", png }
+  setup.mockInput.pressKey("v", { ctrl: true })
+  await waitForAsyncFrame(setup, (f) => f.includes("teletty-paste-"))
+  expect(setup.captureCharFrame()).toContain("Add a caption…")
+
+  // Cmd+V (super+v) with copied file(s) stages the file attachment alongside it.
+  clip = { kind: "files", paths: [doc] }
+  setup.mockInput.pressKey("v", { super: true })
+  await waitForAsyncFrame(setup, (f) => f.includes("spec.pdf") && f.includes("2/10"))
+
+  // Ctrl+V with plain text inserts the text into the composer caption.
+  clip = { kind: "text", text: "from clipboard" }
+  setup.mockInput.pressKey("v", { ctrl: true })
+  await waitForAsyncFrame(setup, (f) => f.includes("from clipboard"))
+  expect(setup.captureCharFrame()).toContain("spec.pdf")
+})
+
+test("right-clicking the composer text box opens a menu with Paste to attach files or images", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "teletty-rclick-paste-"))
+  copyFileSync(join(demoAssets, "mandelbrot.jpg"), join(dir, "clipped.jpg"))
+
+  let clip: ClipboardContent | null = { kind: "files", paths: [join(dir, "clipped.jpg")] }
+  const app = await renderApp({
+    width: 110,
+    height: 34,
+    readClipboard: async () => clip,
+  })
+  setup = app.setup
+
+  // Right-click on the composer text box.
+  const box = locate(setup.captureCharFrame(), "Write a message…")
+  await setup.mockMouse.click(box.x + 2, box.y, 2)
+  await setup.waitForFrame((f) => f.includes("Paste") && f.includes("Attach file…"))
+
+  // Click "Paste" in the context menu to stage the clipboard file.
+  const pasteRow = locate(setup.captureCharFrame(), "Paste")
+  await setup.mockMouse.click(pasteRow.x + 1, pasteRow.y)
+  await waitForAsyncFrame(setup, (f) => f.includes("clipped.jpg") && f.includes("Add a caption…"))
+
+  // Right-clicking again also shows "Clear attachments" and pasting plain text inserts it.
+  clip = { kind: "text", text: "nice shot" }
+  const captionBox = locate(setup.captureCharFrame(), "Add a caption…")
+  await setup.mockMouse.click(captionBox.x + 2, captionBox.y, 2)
+  await setup.waitForFrame((f) => f.includes("Paste") && f.includes("Clear attachments"))
+  const pasteRow2 = locate(setup.captureCharFrame(), "Paste")
+  await setup.mockMouse.click(pasteRow2.x + 1, pasteRow2.y)
+  await waitForAsyncFrame(setup, (f) => f.includes("nice shot"))
+  expect(setup.captureCharFrame()).toContain("clipped.jpg")
+})
+
+test("bracketed paste of file paths stages attachments while plain text still pastes into the box", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "teletty-bpaste-"))
+  const a = join(dir, "one.jpg")
+  const b = join(dir, "two copy.pdf")
+  copyFileSync(join(demoAssets, "life.jpg"), a)
+  writeFileSync(b, "PDF bytes")
+  const png = await new Bun.Image(Bun.file(join(demoAssets, "gradient.jpg"))).png().bytes()
+
+  let clip: ClipboardContent | null = { kind: "image", png }
+  const app = await renderApp({
+    width: 110,
+    height: 34,
+    readClipboard: async () => clip,
+  })
+  setup = app.setup
+
+  // Bracketed paste of two shell-quoted file paths stages both without inserting path text.
+  await setup.mockInput.pasteBracketedText(`'${a}' '${b}'`)
+  await waitForAsyncFrame(setup, (f) => f.includes("one.jpg") && f.includes("two copy.pdf") && f.includes("2/10"))
+  expect(setup.captureCharFrame()).toContain("Add a caption…")
+
+  // Empty bracketed paste (emitted by terminals when Cmd+V is pressed with an image) stages the clipboard image.
+  await setup.mockInput.pasteBracketedText("")
+  await waitForAsyncFrame(setup, (f) => f.includes("teletty-paste-") && f.includes("3/10"))
+
+  // Ordinary text still pastes into the composer as caption text.
+  await setup.mockInput.pasteBracketedText("caption text")
+  await setup.waitForFrame((f) => f.includes("caption text"))
 })

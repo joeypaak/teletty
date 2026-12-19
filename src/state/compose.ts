@@ -27,6 +27,8 @@ export interface ComposeState {
   attachments: PendingAttachment[]
   /** Text to put in the box. The composer applies it whenever `seq` changes. */
   load: { text: string; seq: number }
+  /** Text to insert at the cursor. The composer applies it whenever `seq` changes. */
+  insert: { text: string; seq: number }
   /** Messages whose spoilers were revealed (click, or "Reveal spoilers" in the menu). */
   revealed: Record<MessageId, true>
 }
@@ -36,7 +38,7 @@ export interface ComposeState {
  * and the text (mirrored from the textarea so drafts and shortcuts can read it).
  */
 export function createComposeStore() {
-  const [state, setState] = createStore<ComposeState>({ text: "", attachments: [], load: { text: "", seq: 0 }, revealed: {} })
+  const [state, setState] = createStore<ComposeState>({ text: "", attachments: [], load: { text: "", seq: 0 }, insert: { text: "", seq: 0 }, revealed: {} })
   // What was in the box before editing started, restored when the edit is cancelled or sent.
   let beforeEdit: { text: string; replyTo?: MessageId } | undefined
 
@@ -47,6 +49,10 @@ export function createComposeStore() {
     /** Replace the box's text. */
     setText(text: string) {
       setState({ text, load: { text, seq: state.load.seq + 1 } })
+    },
+    /** Insert text at the current cursor position. */
+    insertText(text: string) {
+      setState("insert", { text, seq: state.insert.seq + 1 })
     },
     select: (id: MessageId | undefined) => setState("selected", id),
     reveal: (id: MessageId) => setState("revealed", id, true),

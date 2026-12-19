@@ -59,6 +59,9 @@ export interface ChatViewProps {
   images: boolean
   onOpenMedia: (m: Message, media: Media) => void
   onAttach: () => void
+  onPasteFiles?: (paths: string[]) => void
+  onPasteEmpty?: () => void
+  onComposerMenu?: (x: number, y: number) => void
   onOpenProfile: (chat: Chat) => void
   onOpenSender: (sender: MessageSender) => void
   /** A reply's quote was clicked: go to the original. */
@@ -330,7 +333,19 @@ export function ChatView(props: ChatViewProps) {
                       }))} />
                     </box>
                   </Show>
-                  <Composer keys={props.keys} tg={tg} chatId={c().id} compose={compose} focused={props.focused} width={props.width - 2} onSubmit={submit} onAttach={props.onAttach} />
+                  <Composer
+                    keys={props.keys}
+                    tg={tg}
+                    chatId={c().id}
+                    compose={compose}
+                    focused={props.focused}
+                    width={props.width - 2}
+                    onSubmit={submit}
+                    onAttach={props.onAttach}
+                    onPasteFiles={props.onPasteFiles}
+                    onPasteEmpty={props.onPasteEmpty}
+                    onMenu={props.onComposerMenu}
+                  />
                 </Show>
                 <box flexDirection="row" justifyContent={canSend() ? "space-between" : "flex-end"} height={1} paddingLeft={1} paddingRight={1}>
                   <Show when={canSend()}>

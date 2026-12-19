@@ -6,7 +6,7 @@ import type { ComposeStore } from "../state/compose"
 import { findMessage, type TelegramState } from "../state/reducer"
 import { displayName, messagePreview } from "../state/selectors"
 import type { ChatId } from "../telegram/types"
-import { kindLabel, MAX_ATTACHMENTS } from "./attachments"
+import { kindLabel, MAX_ATTACHMENTS, parsePastedFilePaths } from "./attachments"
 import { barBorder } from "./borders"
 import { ellipsize, fileSize } from "./format"
 import { useTheme } from "./theme"
@@ -63,7 +63,19 @@ function format(area: TextareaRenderable, command: keyof typeof formats) {
 }
 
 /** The message box, with staged attachments and reply/edit bars above it. Always focused (no modes). */
-export function Composer(props: { keys: Record<CommandName, string[]>; tg: TelegramState; chatId: ChatId; compose: ComposeStore; focused: boolean; width: number; onSubmit: (text: string) => void; onAttach: () => void }) {
+export function Composer(props: {
+  keys: Record<CommandName, string[]>
+  tg: TelegramState
+  chatId: ChatId
+  compose: ComposeStore
+  focused: boolean
+  width: number
+  onSubmit: (text: string) => void
+  onAttach: () => void
+  onPasteFiles?: (paths: string[]) => void
+  onPasteEmpty?: () => void
+  onMenu?: (x: number, y: number) => void
+}) {
   const theme = useTheme()
   const state = props.compose.state
   let area: TextareaRenderable | undefined
@@ -94,6 +106,19 @@ export function Composer(props: { keys: Record<CommandName, string[]>; tg: Teleg
         area.cursorOffset = area.editBuffer.stringIndexToCellOffset(state.load.text.length)
         measure()
       },
+    ),
+  )
+  // Text inserted at the cursor (e.g. Ctrl+V / Cmd+V or right-click → Paste).
+  createEffect(
+    on(
+      () => state.insert.seq,
+      () => {
+        if (!area || area.isDestroyed || !state.insert.text) return
+        area.insertText(state.insert.text)
+        props.compose.typed(area.plainText)
+        measure()
+      },
+      { defer: true },
     ),
   )
 
@@ -208,6 +233,12 @@ export function Composer(props: { keys: Record<CommandName, string[]>; tg: Teleg
         paddingTop={1}
         paddingBottom={1}
         flexShrink={0}
+        onMouseDown={(e) => {
+          if (e.button === 2) {
+            e.stopPropagation()
+            props.onMenu?.(e.x, e.y)
+          }
+        }}
       >
         <textarea
           ref={(el: TextareaRenderable) => {
@@ -232,6 +263,19 @@ export function Composer(props: { keys: Record<CommandName, string[]>; tg: Teleg
           placeholderColor={theme().faint}
           cursorColor={theme().accent}
           keyBindings={keyBindings}
+          onPaste={(event) => {
+            const text = new TextDecoder().decode(event.bytes)
+            if (text.length === 0) {
+              event.preventDefault()
+              props.onPasteEmpty?.()
+              return
+            }
+            const paths = parsePastedFilePaths(text)
+            if (paths.length > 0) {
+              event.preventDefault()
+              props.onPasteFiles?.(paths)
+            }
+          }}
           onContentChange={() => {
             props.compose.typed(area?.plainText ?? "")
             measure()

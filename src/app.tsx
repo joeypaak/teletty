@@ -17,7 +17,7 @@ import { SIDEBAR_MAX, SIDEBAR_MIN, type PrefsStore } from "./state/prefs"
 import type { AppStore } from "./state/store"
 import type { UiStore } from "./state/ui"
 import { AttachPicker } from "./ui/attach-picker"
-import { inspectAttachment, MAX_ATTACHMENTS } from "./ui/attachments"
+import { inspectAttachment, MAX_ATTACHMENTS, parsePastedFilePaths } from "./ui/attachments"
 import { AuthScreen } from "./ui/auth-screen"
 import { ChatView } from "./ui/chat-view"
 import type { AvatarDisplay } from "./ui/avatar"
@@ -29,7 +29,7 @@ import { folderTabs } from "./ui/folder-tabs"
 import { Menu, type MenuItem } from "./ui/menu"
 import { RichTextActionsContext, SyntaxContext, type RichTextActions } from "./ui/rich-text"
 import type { Syntax } from "./syntax/syntax"
-import { copyPng, pastePng } from "./ui/image-clipboard"
+import { copyPng, pastePng, readClipboard, type ClipboardContent } from "./ui/image-clipboard"
 import { freeName, openExternal } from "./ui/open"
 import { MediaViewer, viewable, viewerItems } from "./ui/media-viewer"
 import { links, plainText } from "./telegram/text"
@@ -56,6 +56,7 @@ export interface AppProps {
   onOpenUrl?: (url: string) => boolean
   imageClipboard?: (png: Uint8Array) => Promise<void>
   readImageClipboard?: () => Promise<Uint8Array | null>
+  readClipboard?: () => Promise<ClipboardContent | null>
   /** Initial folder for the Attach file picker. Defaults to the home directory. */
   attachDir?: string
   /** Puts text on the clipboard; false if the terminal refused. Defaults to OSC 52. */
@@ -585,17 +586,38 @@ function App(props: AppProps) {
   const toggleLayout = () => props.prefs.update({ messageLayout: prefs.messageLayout === "bubbles" ? "list" : "bubbles" })
   const [lastAttachDir, setLastAttachDir] = createSignal(props.attachDir ?? homedir())
 
-  const stageFile = async (path: string) => {
+  const stageFile = async (path: string): Promise<boolean> => {
     if (compose.state.attachments.length >= MAX_ATTACHMENTS) {
       ui.toast("warning", `At most ${MAX_ATTACHMENTS} attachments per message`)
-      return
+      return false
     }
     const res = await inspectAttachment(path)
     if (!res.ok) {
       ui.toast("warning", res.error)
-      return
+      return false
     }
     compose.attach(res.attachment)
+    return true
+  }
+
+  const stageFiles = async (paths: string[]) => {
+    for (const path of paths) {
+      if (compose.state.attachments.length >= MAX_ATTACHMENTS) {
+        ui.toast("warning", `At most ${MAX_ATTACHMENTS} attachments per message`)
+        return
+      }
+      await stageFile(path)
+    }
+  }
+
+  const stageClipboardPng = async (png: Uint8Array) => {
+    if (compose.state.attachments.length >= MAX_ATTACHMENTS) {
+      ui.toast("warning", `At most ${MAX_ATTACHMENTS} attachments per message`)
+      return
+    }
+    const path = join(tmpdir(), `teletty-paste-${Date.now()}.png`)
+    writeFileSync(path, png)
+    await stageFile(path)
   }
 
   const canSendCurrent = () => {
@@ -619,12 +641,65 @@ function App(props: AppProps) {
         ui.toast("warning", "No image on the clipboard")
         return
       }
-      const path = join(tmpdir(), `teletty-paste-${Date.now()}.png`)
-      writeFileSync(path, png)
-      await stageFile(path)
+      await stageClipboardPng(png)
     } catch (e) {
       ui.toast("error", e instanceof Error ? e.message : "Couldn't read image from clipboard")
     }
+  }
+
+  const readSystemClipboard = async (): Promise<ClipboardContent | null> => {
+    if (props.readClipboard) return props.readClipboard()
+    if (props.readImageClipboard) {
+      const png = await props.readImageClipboard()
+      return png && png.length > 0 ? { kind: "image", png } : null
+    }
+    return readClipboard()
+  }
+
+  const pasteFromClipboard = async (opts?: { attachmentOnly?: boolean }) => {
+    if (!canSendCurrent()) return
+    try {
+      const item = await readSystemClipboard()
+      if (!item) {
+        if (!opts?.attachmentOnly) ui.toast("warning", "Clipboard is empty")
+        return
+      }
+      if (item.kind === "files") {
+        await stageFiles(item.paths)
+        return
+      }
+      if (item.kind === "image") {
+        await stageClipboardPng(item.png)
+        return
+      }
+      const paths = parsePastedFilePaths(item.text)
+      if (paths.length > 0) {
+        await stageFiles(paths)
+      } else if (!opts?.attachmentOnly && item.text) {
+        compose.insertText(item.text)
+      }
+    } catch (e) {
+      ui.toast("error", e instanceof Error ? e.message : "Couldn't read from clipboard")
+    }
+  }
+
+  const openComposerMenu = (at: { x: number; y: number }) => {
+    if (ui.hasOverlay() || !canSendCurrent()) return
+    const pasteKey = props.keys["message.paste"][0]
+    const attachKey = props.keys["message.attach"][0]
+    const items: MenuItem[] = [
+      { label: "Paste", hint: pasteKey ? formatKey(pasteKey) : undefined, run: () => void pasteFromClipboard() },
+      { label: "Attach file…", hint: attachKey ? formatKey(attachKey) : undefined, run: openAttach },
+    ]
+    if (compose.state.attachments.length > 0) {
+      items.push({ label: "Clear attachments", run: () => compose.clearAttachments() })
+    }
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: at,
+      width: 28,
+      render: () => <Menu items={items} width={24} onClose={() => close()} />,
+    })
   }
 
   const openProfile = (opts: { chatId?: ChatId; userId?: UserId }) => {
@@ -808,7 +883,7 @@ function App(props: AppProps) {
       if (chatShown && (!tg.chats[store.view.selectedChatId!]?.isForum || store.view.topicId)) {
         const writable = canSendCurrent()
         names.push("message.selectPrev", "message.selectNext")
-        if (writable) names.push("message.attach", "message.pasteImage")
+        if (writable) names.push("message.attach", "message.paste", "message.pasteImage")
         if (compose.state.selected !== undefined) {
           names.push("message.menu", "message.edit", "message.forward", "message.copy", "message.open", "message.delete")
           if (writable) names.push("message.reply")
@@ -864,6 +939,7 @@ function App(props: AppProps) {
         },
         { name: "message.delete", run: withSelected((m, can) => can && (can.canDeleteForAll || can.canDeleteForSelf) && confirmDelete(m, can)) },
         { name: "message.attach", run: openAttach },
+        { name: "message.paste", run: () => void pasteFromClipboard() },
         { name: "message.pasteImage", run: () => void pasteClipboardImage() },
         { name: "chat.open", run: () => setChatOpen(true) },
         { name: "chat.preview", run: () => { const c = store.view.selectedChatId !== undefined ? tg.chats[store.view.selectedChatId] : undefined; if (c) openChatPreview(c) } },
@@ -933,6 +1009,9 @@ function App(props: AppProps) {
           images={inlineImages()}
           onOpenMedia={openMedia}
           onAttach={openAttach}
+          onPasteFiles={(paths) => void stageFiles(paths)}
+          onPasteEmpty={() => void pasteFromClipboard({ attachmentOnly: true })}
+          onComposerMenu={(x, y) => openComposerMenu({ x, y })}
           onOpenProfile={(chat) => openProfile({ chatId: chat.id })}
           onOpenSender={(s) => openProfile(s.kind === "user" ? { userId: s.id } : { chatId: s.id })}
           onJump={(chatId, id) => void jumpTo(chatId, id)}

@@ -44,6 +44,7 @@ export const commandSpecs = {
   "message.copy": { title: "Copy the selected message", group: "Messages", keys: ["alt+c"] },
   "message.open": { title: "View the selected photo or video, or open the file", group: "Messages", keys: ["alt+o"] },
   "message.attach": { title: "Attach photo, video or file", group: "Messages", keys: ["alt+u"] },
+  "message.paste": { title: "Paste text, image or file", group: "Messages", keys: ["ctrl+v", "super+v"] },
   "message.pasteImage": { title: "Paste clipboard image", group: "Messages", keys: ["alt+v"] },
   "composer.dismiss": { title: "Dismiss slash commands", group: "Messages", keys: ["escape"] },
   "format.bold": { title: "Bold", group: "Formatting", keys: ["ctrl+b"] },
@@ -98,6 +99,7 @@ const keyNames: Record<string, string> = {
   space: "Space",
   pageup: "PgUp",
   pagedown: "PgDn",
+  super: process.platform === "darwin" ? "Cmd" : "Super",
 }
 
 /** "alt+down" → "Alt+↓" for display. */

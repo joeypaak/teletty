@@ -1,6 +1,7 @@
 import { statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, extname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import type { PendingAttachment } from "../state/compose"
 import type { OutgoingMediaKind } from "../telegram/types"
 
@@ -30,7 +31,7 @@ export function kindLabel(kind: OutgoingMediaKind): string {
   }
 }
 
-/** Normalize a typed, pasted, or drag-and-dropped file path (handles quotes, `\ ` escapes, and `~`). */
+/** Normalize a typed, pasted, or drag-and-dropped file path (handles quotes, `\ ` escapes, `file://`, and `~`). */
 export function cleanFilePath(raw: string): string {
   let s = raw.trim()
   if ((s.startsWith("'") && s.endsWith("'")) || (s.startsWith('"') && s.endsWith('"'))) {
@@ -39,9 +40,98 @@ export function cleanFilePath(raw: string): string {
     // Dragging a file into a terminal shell-escapes spaces and punctuation (e.g. `my\ photo.png`).
     s = s.replace(/\\([ ()'"&;[\]{}$!#?*,])/g, "$1")
   }
+  if (s.startsWith("file://")) {
+    try {
+      return resolve(fileURLToPath(s))
+    } catch {
+      // Fall through to resolve as-is.
+    }
+  }
   if (s === "~") return homedir()
   if (s.startsWith("~/")) return resolve(homedir(), s.slice(2))
   return resolve(s)
+}
+
+/** Split a single line of shell-quoted or backslash-escaped drag-and-drop paths. */
+function splitShellTokens(line: string): string[] | null {
+  const tokens: string[] = []
+  let i = 0
+  while (i < line.length) {
+    while (i < line.length && (line[i] === " " || line[i] === "\t")) i++
+    if (i >= line.length) break
+    let tok = ""
+    const quote = line[i]
+    if (quote === "'" || quote === '"') {
+      i++
+      while (i < line.length && line[i] !== quote) {
+        if (quote === '"' && line[i] === "\\" && i + 1 < line.length) {
+          tok += line[i + 1]
+          i += 2
+        } else {
+          tok += line[i++]
+        }
+      }
+      if (i >= line.length) return null // Unclosed quote -> ordinary text.
+      i++
+    } else {
+      while (i < line.length && line[i] !== " " && line[i] !== "\t") {
+        if (line[i] === "\\" && i + 1 < line.length) {
+          tok += line[i + 1]
+          i += 2
+        } else {
+          tok += line[i++]
+        }
+      }
+    }
+    if (tok) tokens.push(tok)
+  }
+  return tokens
+}
+
+function resolveExistingFile(candidate: string): string | null {
+  const s = candidate.trim()
+  if (!s) return null
+  const unquoted = (s.startsWith("'") && s.endsWith("'")) || (s.startsWith('"') && s.endsWith('"')) ? s.slice(1, -1) : s
+  // Require an explicit path or file:// URI so plain words/filenames in chat text are never hijacked.
+  if (!unquoted.startsWith("/") && !unquoted.startsWith("~/") && !unquoted.startsWith("file://")) return null
+  const path = cleanFilePath(s)
+  try {
+    return statSync(path).isFile() ? path : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Detect whether pasted text is one or more local file paths (e.g. dragged into the terminal,
+ * copied as a path, or a `file://` URI list). Returns the resolved paths only if every token
+ * is an explicit path to an existing regular file; otherwise returns [].
+ */
+export function parsePastedFilePaths(raw: string): string[] {
+  const trimmed = raw.trim()
+  if (!trimmed) return []
+
+  const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  if (lines.length === 0) return []
+
+  const resolved: string[] = []
+  for (const line of lines) {
+    // First try the whole line as a single path (handles unescaped spaces like `/Users/me/My Photo.png`).
+    const whole = resolveExistingFile(line)
+    if (whole) {
+      resolved.push(whole)
+      continue
+    }
+    // Otherwise try splitting shell-quoted / backslash-escaped tokens on the line (multi-file drag-and-drop).
+    const tokens = splitShellTokens(line)
+    if (!tokens || tokens.length === 0) return []
+    for (const tok of tokens) {
+      const file = resolveExistingFile(tok)
+      if (!file) return []
+      resolved.push(file)
+    }
+  }
+  return resolved
 }
 
 export async function inspectAttachment(
