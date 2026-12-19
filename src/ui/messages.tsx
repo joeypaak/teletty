@@ -1,8 +1,8 @@
 import { MessageExtras } from "./interactions"
-import type { BorderCharacters, Renderable } from "@opentui/core"
+import type { BorderCharacters, ColorInput, Renderable } from "@opentui/core"
 import { createMemo, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { findMessage, type TelegramState } from "../state/reducer"
-import { albumAt, contentText, continues, displayName, messagePreview, originName } from "../state/selectors"
+import { albumAt, contentText, continues, displayName, messagePreview, originName, outgoingReceipt, type OutgoingReceipt } from "../state/selectors"
 import { splitBlocks } from "../telegram/text"
 import type { Chat, FormattedText, Media, Message, MessageId, MessageSender } from "../telegram/types"
 import { Avatar, AVATAR, type AvatarDisplay } from "./avatar"
@@ -141,11 +141,41 @@ function MessageContext(props: { m: Message; tg: TelegramState; width: number; o
   )
 }
 
-/** "edited", "sending…" or the failure, next to the time. */
-function status(m: Message): { text: string; failed: boolean } {
-  if (m.failed) return { text: "failed to send", failed: true }
-  if (m.pending) return { text: "sending…", failed: false }
-  return { text: (m.editDate ? "edited " : "") + clock(m.date), failed: false }
+interface MessageStatus {
+  text: string
+  mark: string
+  read: boolean
+  failed: boolean
+}
+
+/** "edited", "sending…" or the failure, plus read checkmarks (✓ / ✓✓) for outgoing messages. */
+function messageStatus(
+  tg: TelegramState,
+  chat: Chat,
+  m: Message,
+  compact: boolean,
+  album?: readonly Message[],
+): { receipt: OutgoingReceipt | undefined; status: MessageStatus } {
+  const receipt = outgoingReceipt(tg, chat, m, album)
+  if (receipt === "failed" || m.failed) {
+    return { receipt, status: { text: compact ? "failed" : "failed to send", mark: "", read: false, failed: true } }
+  }
+  if (receipt === "pending" || m.pending) {
+    return { receipt, status: { text: compact ? "…" : "sending…", mark: "", read: false, failed: false } }
+  }
+  const text = (m.editDate ? "edited " : "") + clock(m.date)
+  const mark = receipt === "read" ? " ✓✓" : receipt === "sent" ? " ✓" : ""
+  return { receipt, status: { text, mark, read: receipt === "read", failed: false } }
+}
+
+function StatusText(props: { status: MessageStatus; baseColor: ColorInput; flexShrink?: number }) {
+  const theme = useTheme()
+  return (
+    <text fg={props.status.failed ? theme().error : props.baseColor} flexShrink={props.flexShrink} wrapMode="none">
+      {props.status.text}
+      <span style={{ fg: props.status.read ? theme().accent : theme().muted }}>{props.status.mark}</span>
+    </text>
+  )
 }
 
 /**
@@ -200,10 +230,19 @@ export function MessageList(props: MessagesProps) {
   return (
     <For each={props.messages}>
       {(m, i) => {
+        const prev = () => props.messages[i() - 1]
         const album = () => albumAt(props.messages, i())
         const w = wire(m, props, album)
-        const first = () => !continues(props.messages[i() - 1], m)
-        const st = () => status(m)
+        const first = () => !continues(prev(), m)
+        const info = () => messageStatus(props.tg, props.chat, m, false, album())
+        const receiptChanged = () => {
+          if (first()) return false
+          const cur = info().receipt
+          if (cur !== "sent" && cur !== "read") return false
+          const p = prev()
+          return !p || outgoingReceipt(props.tg, props.chat, p) !== cur
+        }
+        const showFooter = () => !first() && !receiptChanged() && !!(m.editDate || m.pending || m.failed || info().receipt === "pending" || info().receipt === "failed")
         const textWidth = () => props.width - 3 - (withAvatars() ? AVATAR.width + 1 : 0)
         return (
           <Show when={album()?.length !== 0}>
@@ -234,13 +273,16 @@ export function MessageList(props: MessagesProps) {
                   >
                     <b>{displayName(props.tg, m.sender)}</b>
                   </text>
-                  <text fg={st().failed ? theme().error : theme().faint}>{st().text}</text>
+                  <StatusText status={info().status} baseColor={theme().faint} />
                 </box>
+              </Show>
+              <Show when={receiptChanged()}>
+                <StatusText status={info().status} baseColor={theme().faint} />
               </Show>
               <MessageContext m={m} tg={props.tg} width={textWidth()} onNeedMessage={props.onNeedMessage} onJump={props.onJump} />
               <MessageBody message={m} reveal={props.revealed(m.id)} album={album()} width={textWidth()} media={media} />
-              <Show when={!first() && (m.editDate || m.pending || m.failed)}>
-                <text fg={st().failed ? theme().error : theme().faint}>{st().text}</text>
+              <Show when={showFooter()}>
+                <StatusText status={info().status} baseColor={theme().faint} />
               </Show>
             </box>
           </box>
@@ -274,7 +316,7 @@ function inlineWidth(m: Message, time: string): number {
   const blocks = splitBlocks(m.content.text)
   const only = blocks[0]
   if (blocks.length !== 1 || only?.kind !== "text" || only.text.text.includes("\n")) return Infinity
-  return Bun.stringWidth(only.text.text) + 2 + time.length
+  return Bun.stringWidth(only.text.text) + 2 + Bun.stringWidth(time)
 }
 
 /**
@@ -300,15 +342,11 @@ export function MessageBubbles(props: MessagesProps) {
           return !next || !continues(m, next)
         }
         const showName = () => isGroup(props.chat) && !m.outgoing && first()
-        const st = () => (m.failed ? { text: "failed", failed: true } : m.pending ? { text: "…", failed: false } : { text: (m.editDate ? "edited " : "") + clock(m.date), failed: false })
-        const required = createMemo(() => inlineWidth(m, st().text))
+        const info = () => messageStatus(props.tg, props.chat, m, true, album())
+        const required = createMemo(() => inlineWidth(m, info().status.text + info().status.mark))
         const inline = () => required() <= maxText()
         const bg = () => (m.outgoing ? theme().bubbleOut : theme().bubbleIn)
-        const Time = () => (
-          <text fg={st().failed ? theme().error : theme().muted} flexShrink={0}>
-            {st().text}
-          </text>
-        )
+        const Time = () => <StatusText status={info().status} baseColor={theme().muted} flexShrink={0} />
         return (
           <Show when={album()?.length !== 0}>
           <box

@@ -251,7 +251,7 @@ export class TdlibService implements TelegramService {
       const page = await this.td.invoke({ _: "getForumTopics", chat_id: chatId, ...cursor, limit: 100 })
       for (const t of page.topics) {
         const id = t.info.forum_topic_id
-        if (!t.info.is_hidden) topics.set(id, { id, name: t.info.name, unread: t.unread_count, lastReadInboxId: t.last_read_inbox_message_id, closed: t.info.is_closed, draft: mapDraft(t.draft_message) })
+        if (!t.info.is_hidden) topics.set(id, { id, name: t.info.name, unread: t.unread_count, lastReadInboxId: t.last_read_inbox_message_id, lastReadOutboxId: t.last_read_outbox_message_id, closed: t.info.is_closed, draft: mapDraft(t.draft_message) })
       }
       if (!page.next_offset_forum_topic_id || page.next_offset_forum_topic_id === cursor.offset_forum_topic_id) break
       cursor = { offset_date: page.next_offset_date, offset_message_id: page.next_offset_message_id, offset_forum_topic_id: page.next_offset_forum_topic_id }

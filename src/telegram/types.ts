@@ -110,9 +110,13 @@ export interface Chat {
   unreadCount: number
   /** Id of the last message the user has read in this chat. */
   lastReadInboxId: MessageId
+  /** Id of the last outgoing message read by the other party (or a group member). */
+  lastReadOutboxId: MessageId
   lastMessage?: Message
   positions: ChatPosition[]
   isForum: boolean
+  /** Peer user id for private chats (used to recognize Saved Messages). */
+  userId?: UserId
   groupId?: number
   basicGroupId?: number
   /** Whether non-admin members can send basic messages (from chat.permissions). */
@@ -184,6 +188,7 @@ export interface Topic {
   name: string
   unread: number
   lastReadInboxId?: number
+  lastReadOutboxId?: number
   closed: boolean
   draft?: Draft
 }
@@ -308,6 +313,7 @@ export type TelegramEvent =
   | { type: "forum"; groupId: number; enabled: boolean }
   | { type: "memberCanSend"; scope: "supergroup" | "basicGroup"; id: number; canSend: boolean | "default" }
   | { type: "topics"; chatId: number; topics: Topic[] }
+  | { type: "topicPatch"; chatId: ChatId; topicId: number; patch: Partial<Omit<Topic, "id">> }
   | { type: "reactions"; chatId: number; messageId: number; reactions: Reaction[] }
   | { type: "auth"; state: AuthState }
   | { type: "connection"; state: ConnectionState }

@@ -109,6 +109,11 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
     case "topics":
       state.topics[event.chatId] = event.topics
       return
+    case "topicPatch": {
+      const topic = state.topics[event.chatId]?.find((t) => t.id === event.topicId)
+      if (topic) Object.assign(topic, event.patch)
+      return
+    }
     case "reactions":
       replaceMessage(state, event.chatId, event.messageId, m => ({ ...m, reactions: event.reactions }))
       return

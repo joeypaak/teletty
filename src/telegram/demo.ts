@@ -2,7 +2,7 @@ import { basename, join } from "node:path"
 import { findDemoAssetsDir } from "../config/assets"
 import { messagePreview } from "../state/selectors"
 import { detectUrls, parseMarkdown, toMarkdown } from "./text"
-import type { Topic, AuthState, Chat, ChatId, ChatListRef, ChatProfile, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, SharedMediaTab, TelegramEvent, TelegramService, TextEntity, User } from "./types"
+import type { Topic, AuthState, Chat, ChatId, ChatListRef, ChatProfile, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, SharedMediaTab, TelegramEvent, TelegramService, TextEntity, User, UserId } from "./types"
 
 /** Original media made for the demo with ffmpeg's generators (fractals, cellular automata). */
 const assetDir = findDemoAssetsDir({ moduleUrl: import.meta.url })
@@ -91,13 +91,24 @@ const main: ChatListRef = { kind: "main" }
 const archive: ChatListRef = { kind: "archive" }
 const personal: ChatListRef = { kind: "folder", id: 1 }
 
-function chat(id: ChatId, title: string, kind: Chat["kind"], order: number, lists: ChatListRef[], lastReadInboxId = 1_000_000): Chat {
+function chat(
+  id: ChatId,
+  title: string,
+  kind: Chat["kind"],
+  order: number,
+  lists: ChatListRef[],
+  lastReadInboxId = 1_000_000,
+  lastReadOutboxId = 0,
+  userId?: UserId,
+): Chat {
   return {
     id,
     kind,
     title,
     unreadCount: 0,
     lastReadInboxId,
+    lastReadOutboxId,
+    ...(userId !== undefined ? { userId } : {}),
     isForum: false,
     positions: lists.map((list) => ({ list, order: String(order), isPinned: false })),
   }
@@ -196,10 +207,10 @@ export class DemoService implements TelegramService {
       ]],
     ])
     this.chats = [
-      chat(10, "Saved Messages", "private", 300, [main]),
-      chat(11, "Alice", "private", 200, [main, personal], 0),
-      chat(12, "teletty dev", "supergroup", 100, [main]),
-      chat(15, "Photo club", "supergroup", 90, [main]),
+      chat(10, "Saved Messages", "private", 300, [main], 1_000_000, 0, ME),
+      chat(11, "Alice", "private", 200, [main, personal], 0, 0, 2),
+      chat(12, "teletty dev", "supergroup", 100, [main], 1_000_000, 215),
+      chat(15, "Photo club", "supergroup", 90, [main], 1_000_000, 304),
       { ...chat(16, "Workshop", "supergroup", 80, [main]), isForum: true },
       chat(13, "Old Channel", "channel", 50, [archive]),
       chat(14, "Book club", "group", 40, [archive], 0),
@@ -287,8 +298,8 @@ export class DemoService implements TelegramService {
   }
 
   private forum: Topic[] = [
-    { id: 1, name: "General", unread: 0, closed: false },
-    { id: 2, name: "Design", unread: 0, closed: false },
+    { id: 1, name: "General", unread: 0, lastReadOutboxId: 0, closed: false },
+    { id: 2, name: "Design", unread: 0, lastReadOutboxId: 0, closed: false },
   ]
 
   async topics() { return structuredClone(this.forum) }
@@ -347,6 +358,23 @@ export class DemoService implements TelegramService {
     c.unreadCount = this.unreadIn(c)
     this.emit({ type: "chatPatch", chatId, patch: { unreadCount: c.unreadCount, lastReadInboxId: c.lastReadInboxId } })
     this.emitUnreadChats()
+  }
+
+  /** Demo/tests: pretend the other party read outgoing messages up to `messageId` (default: latest). */
+  markOutboxRead(chatId: ChatId, messageId?: MessageId, topicId?: number) {
+    const c = this.chats.find((x) => x.id === chatId)
+    if (!c) return
+    const msgs = (this.history.get(chatId) ?? []).filter((m) => !topicId || m.topicId === topicId)
+    const target = messageId ?? msgs.at(-1)?.id ?? 0
+    if (topicId !== undefined) {
+      const topic = this.forum.find((t) => t.id === topicId)
+      if (!topic) return
+      topic.lastReadOutboxId = Math.max(topic.lastReadOutboxId ?? 0, target)
+      this.emit({ type: "topicPatch", chatId, topicId, patch: { lastReadOutboxId: topic.lastReadOutboxId } })
+      return
+    }
+    c.lastReadOutboxId = Math.max(c.lastReadOutboxId, target)
+    this.emit({ type: "chatPatch", chatId, patch: { lastReadOutboxId: c.lastReadOutboxId } })
   }
 
   private add(m: Message) {

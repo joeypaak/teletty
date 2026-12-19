@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { initialTelegramState, reduce } from "../src/state/reducer"
-import { chatsInList } from "../src/state/selectors"
+import { chatsInList, isSelfChat, outgoingReceipt } from "../src/state/selectors"
 import type { Chat, Message } from "../src/telegram/types"
 
 const chat = (id: number, order: string, pinned = false): Chat => ({
@@ -9,6 +9,7 @@ const chat = (id: number, order: string, pinned = false): Chat => ({
   title: `chat ${id}`,
   unreadCount: 0,
   lastReadInboxId: 0,
+  lastReadOutboxId: 0,
   isForum: false,
   positions: [{ list: { kind: "main" }, order, isPinned: pinned }],
 })
@@ -100,4 +101,56 @@ test("forum metadata can precede its chat and reactions can be cleared", () => {
   expect(s.messages[1]?.[0]?.reactions?.[0]?.chosen).toBe(true)
   reduce(s, { type: "reactions", chatId: 1, messageId: 2, reactions: [] })
   expect(s.messages[1]?.[0]?.reactions).toEqual([])
+})
+
+test("outgoing read receipts track chatPatch, topicPatch, albums, channels and Saved Messages", () => {
+  const s = initialTelegramState()
+  reduce(s, { type: "me", userId: 1 })
+  reduce(s, { type: "chat", chat: { ...chat(10, "5"), userId: 1 } })
+  reduce(s, { type: "chat", chat: { ...chat(11, "4"), userId: 2 } })
+  reduce(s, { type: "chat", chat: { ...chat(13, "3"), kind: "channel" } })
+  reduce(s, { type: "chat", chat: { ...chat(16, "2"), kind: "supergroup", isForum: true } })
+  reduce(s, {
+    type: "topics",
+    chatId: 16,
+    topics: [
+      { id: 1, name: "General", unread: 0, lastReadOutboxId: 0, closed: false },
+      { id: 2, name: "Design", unread: 0, lastReadOutboxId: 0, closed: false },
+    ],
+  })
+
+  expect(isSelfChat(s, s.chats[10]!)).toBe(true)
+  expect(isSelfChat(s, s.chats[11]!)).toBe(false)
+
+  const out = (id: number, chatId: number, extra: Partial<Message> = {}): Message => ({ ...msg(id, chatId), outgoing: true, ...extra })
+
+  // Incoming messages never get receipts.
+  expect(outgoingReceipt(s, s.chats[11]!, msg(5, 11))).toBeUndefined()
+
+  // Saved Messages and channels omit sent/read checkmarks, but still report pending/failed.
+  expect(outgoingReceipt(s, s.chats[10]!, out(5, 10))).toBeUndefined()
+  expect(outgoingReceipt(s, s.chats[10]!, out(6, 10, { failed: "err" }))).toBe("failed")
+  expect(outgoingReceipt(s, s.chats[13]!, out(7, 13))).toBeUndefined()
+
+  // Private chat: pending -> sent -> read as lastReadOutboxId advances.
+  expect(outgoingReceipt(s, s.chats[11]!, out(10, 11, { pending: true }))).toBe("pending")
+  expect(outgoingReceipt(s, s.chats[11]!, out(10, 11))).toBe("sent")
+  reduce(s, { type: "chatPatch", chatId: 11, patch: { lastReadOutboxId: 10 } })
+  expect(outgoingReceipt(s, s.chats[11]!, out(10, 11))).toBe("read")
+  expect(outgoingReceipt(s, s.chats[11]!, out(11, 11))).toBe("sent")
+
+  // Album is read once its last item is within lastReadOutboxId.
+  const album = [out(10, 11, { albumId: "a1" }), out(11, 11, { albumId: "a1" })]
+  expect(outgoingReceipt(s, s.chats[11]!, album[0]!, album)).toBe("sent")
+  reduce(s, { type: "chatPatch", chatId: 11, patch: { lastReadOutboxId: 11 } })
+  expect(outgoingReceipt(s, s.chats[11]!, album[0]!, album)).toBe("read")
+
+  // Forum topics track read outbox per topic independently.
+  const t1 = out(20, 16, { topicId: 1 })
+  const t2 = out(15, 16, { topicId: 2 })
+  expect(outgoingReceipt(s, s.chats[16]!, t1)).toBe("sent")
+  expect(outgoingReceipt(s, s.chats[16]!, t2)).toBe("sent")
+  reduce(s, { type: "topicPatch", chatId: 16, topicId: 1, patch: { lastReadOutboxId: 20 } })
+  expect(outgoingReceipt(s, s.chats[16]!, t1)).toBe("read")
+  expect(outgoingReceipt(s, s.chats[16]!, t2)).toBe("sent")
 })

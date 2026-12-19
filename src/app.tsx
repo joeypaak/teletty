@@ -12,7 +12,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } 
 import type { Config } from "./config/config"
 import { createComposeStore } from "./state/compose"
 import { findMessage, sameList } from "./state/reducer"
-import { albumAt, canSendInChat, contentText, displayName } from "./state/selectors"
+import { albumAt, canSendInChat, contentText, displayName, isSelfChat } from "./state/selectors"
 import { SIDEBAR_COMPACT_WIDTH, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, type PrefsStore } from "./state/prefs"
 import type { AppStore } from "./state/store"
 import type { UiStore } from "./state/ui"
@@ -835,7 +835,7 @@ function App(props: AppProps) {
     const isPinned = !!pos?.isPinned
     const isArchived = chat.positions.some((p) => p.list.kind === "archive")
     const isUnread = chat.unreadCount > 0 || !!chat.markedUnread
-    const isSelf = tg.meId !== undefined && chat.id === tg.meId
+    const isSelf = isSelfChat(tg, chat)
 
     const items: MenuItem[] = [
       { label: "Preview", run: () => openChatPreview(chat) },

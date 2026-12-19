@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type * as Td from "tdlib-types"
-import { mapBotCommands, mapContent, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
+import { mapBotCommands, mapChat, mapContent, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
 
 test("auth states", () => {
   expect(translateUpdate({ _: "updateAuthorizationState", authorization_state: { _: "authorizationStateWaitOtherDeviceConfirmation", link: "tg://login?token=x" } })).toEqual([
@@ -289,4 +289,49 @@ test("mapProfilePhoto picks largest size and keeps smallest as preview", () => {
   })
   expect(fallback.media.file).toEqual({ id: 21, size: 30000 })
   expect(fallback.media.preview?.file).toEqual({ id: 20, size: 4000 })
+})
+
+test("read outbox updates and chat mapping track outgoing read state", () => {
+  const mapped = mapChat({
+    _: "chat",
+    id: 42,
+    type: { _: "chatTypePrivate", user_id: 42 },
+    title: "Alice",
+    unread_count: 0,
+    last_read_inbox_message_id: 10,
+    last_read_outbox_message_id: 25,
+    positions: [],
+  } as unknown as Td.chat)
+  expect(mapped.lastReadOutboxId).toBe(25)
+  expect(mapped.userId).toBe(42)
+
+  expect(
+    translateUpdate({
+      _: "updateChatReadOutbox",
+      chat_id: 42,
+      last_read_outbox_message_id: 30,
+    }),
+  ).toEqual([{ type: "chatPatch", chatId: 42, patch: { lastReadOutboxId: 30 } }])
+
+  expect(
+    translateUpdate({
+      _: "updateForumTopic",
+      chat_id: 16,
+      forum_topic_id: 2,
+      is_pinned: false,
+      last_read_inbox_message_id: 400,
+      last_read_outbox_message_id: 410,
+      unread_mention_count: 0,
+      unread_reaction_count: 0,
+      unread_poll_vote_count: 0,
+      notification_settings: {} as Td.chatNotificationSettings,
+    }),
+  ).toEqual([
+    {
+      type: "topicPatch",
+      chatId: 16,
+      topicId: 2,
+      patch: { lastReadInboxId: 400, lastReadOutboxId: 410, draft: undefined },
+    },
+  ])
 })

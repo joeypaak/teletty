@@ -2,7 +2,7 @@ import type { ScrollBoxRenderable } from "@opentui/core"
 import { useBindings } from "@opentui/keymap/solid"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js"
-import { displayName, messagePreview } from "../state/selectors"
+import { displayName, isSelfChat, messagePreview } from "../state/selectors"
 import type { AppStore } from "../state/store"
 import type { UiStore } from "../state/ui"
 import { links } from "../telegram/text"
@@ -124,7 +124,10 @@ export function ProfileSheet(props: {
   let scroll: ScrollBoxRenderable | undefined
 
   const chat = () => (props.chatId !== undefined ? tg.chats[props.chatId] : undefined)
-  const isSelf = () => props.chatId !== undefined && tg.meId !== undefined && props.chatId === tg.meId
+  const isSelf = () => {
+    const c = chat()
+    return c ? isSelfChat(tg, c) : props.chatId !== undefined && tg.meId !== undefined && props.chatId === tg.meId
+  }
 
   const tabs = createMemo((): { id: TabId; label: string }[] => {
     const p = profile()

@@ -100,6 +100,33 @@ export function messagePreview(m: Message): string {
   return previewText({ lastMessage: m } as Chat)
 }
 
+/** Whether `chat` is the user's own Saved Messages chat. */
+export function isSelfChat(state: TelegramState, chat: Chat): boolean {
+  if (state.meId === undefined || chat.kind !== "private") return false
+  return (chat.userId ?? chat.id) === state.meId
+}
+
+export type OutgoingReceipt = "pending" | "failed" | "sent" | "read"
+
+/**
+ * Delivery and read state for an outgoing message, or undefined when receipts don't apply
+ * (incoming messages, channels, or Saved Messages).
+ */
+export function outgoingReceipt(state: TelegramState, chat: Chat, message: Message, album?: readonly Message[]): OutgoingReceipt | undefined {
+  if (!message.outgoing) return undefined
+  const items = album?.length ? album : [message]
+  if (items.some((m) => m.failed)) return "failed"
+  if (items.some((m) => m.pending)) return "pending"
+  if (chat.kind === "channel" || isSelfChat(state, chat)) return undefined
+  const topic =
+    chat.isForum && message.topicId !== undefined
+      ? state.topics[chat.id]?.find((t) => t.id === message.topicId)
+      : undefined
+  const lastReadOutboxId = topic?.lastReadOutboxId ?? chat.lastReadOutboxId
+  const lastId = items.at(-1)!.id
+  return lastReadOutboxId > 0 && lastId <= lastReadOutboxId ? "read" : "sent"
+}
+
 /** Whether the current user has permission to send messages in `chat`. */
 export function canSendInChat(state: TelegramState, chat: Chat | undefined): boolean {
   if (!chat || chat.kind === "secret") return false

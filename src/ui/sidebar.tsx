@@ -3,7 +3,7 @@ import { useBindings } from "@opentui/keymap/solid"
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js"
 import { SIDEBAR_MIN, type PrefsStore } from "../state/prefs"
 import { listKey } from "../state/reducer"
-import { chatsInList, previewText } from "../state/selectors"
+import { chatsInList, outgoingReceipt, previewText } from "../state/selectors"
 import { plainText } from "../telegram/text"
 import type { AppStore } from "../state/store"
 import type { Chat, ChatId, ConnectionState } from "../telegram/types"
@@ -268,9 +268,25 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
   // Row = padding (2 left, 2 right) + 1 scrollbar + avatar and gap; the rest is shared by text and the right-hand item.
   const inner = () => props.width - 5 - (hasAvatar() ? AVATAR.width + 1 : 0)
   const time = createMemo(() => chat.lastMessage ? listTime(chat.lastMessage.date) : "")
+  const receipt = () => (chat.lastMessage ? outgoingReceipt(tg, chat, chat.lastMessage) : undefined)
+  const receiptGlyph = () => {
+    const r = receipt()
+    return r === "read" ? "✓✓" : r === "sent" ? "✓" : r === "pending" ? "…" : r === "failed" ? "!" : ""
+  }
+  const receiptColor = () => {
+    const r = receipt()
+    if (r === "failed") return theme().error
+    if (r === "read") return selected() ? theme().selectedText : theme().accent
+    return selected() ? theme().selectedMuted : theme().muted
+  }
+  const metaWidth = () => {
+    const g = receiptGlyph()
+    const t = time()
+    return (g ? Bun.stringWidth(g) + (t ? 1 : 0) : 0) + Bun.stringWidth(t)
+  }
   const badge = () => (chat.unreadCount > 0 ? ` ${chat.unreadCount} ` : chat.markedUnread ? " ● " : "")
   const mutedSuffix = () => (chat.muted ? " 🔕" : "")
-  const title = () => ellipsize(chat.kind === "secret" ? `🔒 ${chat.title}` : chat.title, inner() - (time() ? time().length + 1 : 0) - (mutedSuffix() ? 3 : 0)) + mutedSuffix()
+  const title = () => ellipsize(chat.kind === "secret" ? `🔒 ${chat.title}` : chat.title, inner() - (metaWidth() ? metaWidth() + 1 : 0) - (mutedSuffix() ? 3 : 0)) + mutedSuffix()
   // A draft replaces the preview, except in the chat you're typing in.
   const draft = () => (chat.draft?.text.text && !selected() ? plainText(chat.draft.text).replace(/\s+/g, " ") : undefined)
   const room = () => inner() - (badge() ? badge().length + 1 : 0)
@@ -306,9 +322,16 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
             <text fg={selected() ? theme().selectedText : theme().text} flexGrow={1} wrapMode="none">
               {title()}
             </text>
-            <text fg={selected() ? theme().selectedMuted : theme().faint} flexShrink={0}>
-              {time()}
-            </text>
+            <Show when={receiptGlyph()}>
+              <text fg={receiptColor()} flexShrink={0} wrapMode="none">
+                {receiptGlyph()}
+              </text>
+            </Show>
+            <Show when={time()}>
+              <text fg={selected() ? theme().selectedMuted : theme().faint} flexShrink={0} wrapMode="none">
+                {time()}
+              </text>
+            </Show>
           </box>
           <box flexDirection="row" gap={1}>
             <Show

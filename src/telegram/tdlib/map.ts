@@ -417,9 +417,11 @@ export function mapChat(c: Td.chat): Chat {
     title: c.title,
     unreadCount: c.unread_count,
     lastReadInboxId: c.last_read_inbox_message_id,
+    lastReadOutboxId: c.last_read_outbox_message_id,
     lastMessage: c.last_message ? mapMessage(c.last_message) : undefined,
     positions: c.positions.map(mapPosition),
     isForum: !!c.view_as_topics,
+    userId: c.type._ === "chatTypePrivate" ? c.type.user_id : undefined,
     groupId: c.type._ === "chatTypeSupergroup" ? c.type.supergroup_id : undefined,
     basicGroupId: c.type._ === "chatTypeBasicGroup" ? c.type.basic_group_id : undefined,
     canSendMessages: c.permissions ? c.permissions.can_send_basic_messages : undefined,
@@ -505,6 +507,21 @@ export function translateUpdate(u: Td.Update): TelegramEvent[] {
       return [{ type: "chatPatch", chatId: u.chat_id, patch: { title: u.title } }]
     case "updateChatReadInbox":
       return [{ type: "chatPatch", chatId: u.chat_id, patch: { unreadCount: u.unread_count, lastReadInboxId: u.last_read_inbox_message_id } }]
+    case "updateChatReadOutbox":
+      return [{ type: "chatPatch", chatId: u.chat_id, patch: { lastReadOutboxId: u.last_read_outbox_message_id } }]
+    case "updateForumTopic":
+      return [
+        {
+          type: "topicPatch",
+          chatId: u.chat_id,
+          topicId: u.forum_topic_id,
+          patch: {
+            lastReadInboxId: u.last_read_inbox_message_id,
+            lastReadOutboxId: u.last_read_outbox_message_id,
+            draft: mapDraft(u.draft_message),
+          },
+        },
+      ]
     case "updateChatIsMarkedAsUnread":
       return [{ type: "chatPatch", chatId: u.chat_id, patch: { markedUnread: u.is_marked_as_unread } }]
     case "updateChatNotificationSettings":
