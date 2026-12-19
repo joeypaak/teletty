@@ -64,16 +64,82 @@ test("a drag paints only the latest column per frame, then saves the release pos
   expect(app.saved.map(p => p.sidebarWidth)).toEqual([52])
 })
 
-test("the chat list can't be squeezed below its minimum or crush the chat", async () => {
+test("the chat list stops at 24, snaps to avatars-only when dragged further, and never crushes the chat", async () => {
   const app = await renderApp({ width: 100 })
   setup = app.setup
   const start = app.prefs.prefs.sidebarWidth
-  await setup.mockMouse.drag(start, 10, 2, 10)
+  // First minimal size stops at 24 when dragged near it (above the snap midpoint 16).
+  await setup.mockMouse.drag(start, 10, 20, 10)
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(24)
+  const normalBottom = setup.captureCharFrame().trimEnd().split("\n").at(-1)!.slice(0, 24)
+  expect(normalBottom).toContain("Settings")
+  expect(normalBottom).not.toContain("You")
+
+  // Dragging further past column 16 snaps ("clicks") to 8 (profile pictures + search & settings icons).
+  await setup.mockMouse.drag(24, 10, 10, 10)
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(8)
+  const frame = setup.captureCharFrame()
+  const sidebarLines = frame.trimEnd().split("\n").map((l) => l.slice(0, 8))
+  const sidebar = sidebarLines.join("\n")
+  expect(sidebar).not.toContain("Search")
+  expect(sidebar).not.toContain("Settings")
+  expect(sidebar).not.toContain("Saved")
+  expect(sidebar).not.toContain("⇩")
+  expect(sidebar).toContain("⌕")
+  expect(sidebar).toContain("+")
+  expect(sidebar).toContain("⚙")
+  expect(sidebar).toContain("SM")
+  expect(sidebar).toContain("TD")
+  // Equal 2-col padding on both sides of the 4-col column (no scrollbar in compact mode).
+  expect(sidebarLines.at(-1)).toBe("  ●  ⚙  ")
+
+  // Clicking a profile picture still opens that chat.
+  const aliceAvatar = locate(sidebar, " A ")
+  await setup.mockMouse.click(aliceAvatar.x + 1, aliceAvatar.y)
+  await setup.waitForFrame((f) => f.includes("Very 1870s"))
+
+  // Clicking the search icon opens the search dialog.
+  const searchIcon = locate(sidebar, "⌕")
+  await setup.mockMouse.click(searchIcon.x, searchIcon.y)
+  await setup.waitForFrame((f) => f.includes("Chats, people, @usernames"))
+  setup.mockInput.pressEscape()
+  await Bun.sleep(100)
+  await setup.waitForFrame((f) => !f.includes("Chats, people, @usernames"))
+
+  // Clicking the settings icon opens Settings.
+  const settingsIcon = locate(sidebar, "⚙")
+  await setup.mockMouse.click(settingsIcon.x, settingsIcon.y)
+  await setup.waitForFrame((f) => f.includes("Settings") && f.includes("Theme"))
+  setup.mockInput.pressEscape()
+  await Bun.sleep(100)
+  await setup.waitForFrame((f) => !f.includes("Theme"))
+
+  // Dragging right past 16 snaps back to 24; dragging all the way right caps at width - 40.
+  await setup.mockMouse.drag(8, 10, 20, 10)
   await setup.flush()
   expect(app.prefs.prefs.sidebarWidth).toBe(24)
   await setup.mockMouse.drag(24, 10, 99, 10)
   await setup.flush()
   expect(app.prefs.prefs.sidebarWidth).toBe(60) // 100 columns - 40 for the chat
+})
+
+test("Alt+Shift+←/→ steps the sidebar and snaps between 24 and 8", async () => {
+  const app = await renderApp({ prefs: { sidebarWidth: 26 } })
+  setup = app.setup
+  setup.mockInput.pressKey("ARROW_LEFT", { meta: true, shift: true })
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(24)
+  setup.mockInput.pressKey("ARROW_LEFT", { meta: true, shift: true })
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(8)
+  setup.mockInput.pressKey("ARROW_RIGHT", { meta: true, shift: true })
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(24)
+  setup.mockInput.pressKey("ARROW_RIGHT", { meta: true, shift: true })
+  await setup.flush()
+  expect(app.prefs.prefs.sidebarWidth).toBe(26)
 })
 
 test("Alt+Shift+→ widens the chat list", async () => {

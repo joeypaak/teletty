@@ -13,7 +13,7 @@ import type { Config } from "./config/config"
 import { createComposeStore } from "./state/compose"
 import { findMessage, sameList } from "./state/reducer"
 import { albumAt, canSendInChat, contentText, displayName } from "./state/selectors"
-import { SIDEBAR_MAX, SIDEBAR_MIN, type PrefsStore } from "./state/prefs"
+import { SIDEBAR_COMPACT_WIDTH, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_SNAP, type PrefsStore } from "./state/prefs"
 import type { AppStore } from "./state/store"
 import type { UiStore } from "./state/ui"
 import { AttachPicker } from "./ui/attach-picker"
@@ -97,9 +97,13 @@ function App(props: AppProps) {
   }
   const prefs = props.prefs.prefs
 
-  // Sidebar width: never squeeze the chat below 40 columns.
+  // Sidebar width: normal range 24..80 (never squeezing the chat below 40), snapping to 8 (avatars only) past the midpoint.
   const maxSidebar = () => Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, dims().width - 40))
-  const clampWidth = (w: number) => Math.max(SIDEBAR_MIN, Math.min(maxSidebar(), Math.round(w)))
+  const clampWidth = (w: number) => {
+    const rounded = Math.round(w)
+    if (rounded <= SIDEBAR_SNAP) return SIDEBAR_COMPACT_WIDTH
+    return Math.max(SIDEBAR_MIN, Math.min(maxSidebar(), rounded))
+  }
   const sidebarWidth = () => clampWidth(prefs.sidebarWidth)
   const resizeSidebar = (w: number, persist = true) => props.prefs.update({ sidebarWidth: clampWidth(w) }, persist)
   const toggleSidebar = () => props.prefs.update({ sidebarVisible: !prefs.sidebarVisible })
@@ -458,14 +462,18 @@ function App(props: AppProps) {
   const [searchFocused, setSearchFocused] = createSignal(false)
   const [searchQuery, setSearchQuery] = createSignal("")
   const sidebarShown = () => (narrow() ? !chatOpen() : prefs.sidebarVisible)
+  const sidebarCompact = () => !narrow() && sidebarWidth() < SIDEBAR_MIN
   const endSearch = () => {
     setSearchQuery("")
     setSearchFocused(false)
   }
+  createEffect(() => {
+    if (sidebarCompact() && searchFocused()) endSearch()
+  })
   /** Ctrl+K: the search box when the chat list is on screen, else the search dialog. */
   const focusSearch = () => {
     if (narrow() && chatOpen()) setChatOpen(false)
-    if (!sidebarShown()) return openSearch()
+    if (!sidebarShown() || sidebarCompact()) return openSearch()
     setSearchFocused(true)
   }
 
@@ -905,8 +913,8 @@ function App(props: AppProps) {
         { name: "chat.next", run: () => actions.moveSelection(1) },
         { name: "chat.prev", run: () => actions.moveSelection(-1) },
         { name: "sidebar.toggle", run: toggleSidebar },
-        { name: "sidebar.wider", run: () => resizeSidebar(sidebarWidth() + 2) },
-        { name: "sidebar.narrower", run: () => resizeSidebar(sidebarWidth() - 2) },
+        { name: "sidebar.wider", run: () => resizeSidebar(sidebarWidth() < SIDEBAR_MIN ? SIDEBAR_MIN : sidebarWidth() + 2) },
+        { name: "sidebar.narrower", run: () => resizeSidebar(sidebarWidth() <= SIDEBAR_MIN ? SIDEBAR_COMPACT_WIDTH : Math.max(SIDEBAR_MIN, sidebarWidth() - 2)) },
         { name: "view.layout", run: toggleLayout },
         { name: "composer.dismiss", run: () => setDismissedSlash(true) },
         { name: "chat.back", run: back },
@@ -976,7 +984,7 @@ function App(props: AppProps) {
               focused: searchFocused() && !ui.hasOverlay(),
               query: searchQuery(),
               setQuery: setSearchQuery,
-              onFocus: () => setSearchFocused(true),
+              onFocus: focusSearch,
               onPick: (id) => {
                 endSearch()
                 openChat(id)

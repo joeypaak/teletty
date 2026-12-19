@@ -1,7 +1,7 @@
 import type { ScrollBoxRenderable } from "@opentui/core"
 import { useBindings } from "@opentui/keymap/solid"
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js"
-import type { PrefsStore } from "../state/prefs"
+import { SIDEBAR_MIN, type PrefsStore } from "../state/prefs"
 import { listKey } from "../state/reducer"
 import { chatsInList, previewText } from "../state/selectors"
 import { plainText } from "../telegram/text"
@@ -107,6 +107,7 @@ export function Sidebar(props: SidebarProps) {
   const theme = useTheme()
   const { tg, view, actions } = props.store
   const prefs = props.prefs.prefs
+  const compact = () => props.width < SIDEBAR_MIN
   const chats = () => chatsInList(tg, view.list)
   const archived = () => chatsInList(tg, { kind: "archive" })
   const inArchive = () => view.list.kind === "archive"
@@ -152,21 +153,47 @@ export function Sidebar(props: SidebarProps) {
       <Show
         when={inArchive()}
         fallback={
-          <>
+          <Show
+            when={!compact()}
+            fallback={
+              <box flexShrink={0} paddingTop={1} paddingLeft={2} paddingRight={2} alignItems="center">
+                <box
+                  width={AVATAR.width}
+                  height={1}
+                  backgroundColor={theme().input}
+                  alignItems="center"
+                  justifyContent="center"
+                  onMouseDown={() => props.search.onFocus()}
+                >
+                  <text fg={theme().muted}>⌕</text>
+                </box>
+              </box>
+            }
+          >
             <SearchField box={props.search} width={props.width} />
             <Show when={tabs().length > 1 && !searching()}>
               <box flexShrink={0} paddingTop={1}>
                 <FolderTabs tabs={tabs()} current={view.list} unread={tg.unreadChats} onSelect={actions.selectList} />
               </box>
             </Show>
-          </>
+          </Show>
         }
       >
-        <box flexShrink={0} height={2} paddingTop={1} paddingLeft={1} flexDirection="row" onMouseDown={() => actions.selectList({ kind: "main" })}>
+        <box
+          flexShrink={0}
+          height={2}
+          paddingTop={1}
+          paddingLeft={compact() ? 0 : 1}
+          justifyContent={compact() ? "center" : "flex-start"}
+          flexDirection="row"
+          onMouseDown={() => actions.selectList({ kind: "main" })}
+        >
           <text fg={theme().button}> ← </text>
-          <text fg={theme().text}>
-            <b>Archived chats</b>
-          </text>
+          <Show when={!compact()}>
+            <text fg={theme().text}>
+              <b>Archived chats</b>
+            </text>
+          </Show>
         </box>
       </Show>
 
@@ -176,13 +203,13 @@ export function Sidebar(props: SidebarProps) {
         marginTop={1}
         scrollX={false}
         verticalScrollbarOptions={{
-          visible: true,
+          visible: !compact(),
           trackOptions: { foregroundColor: theme().divider, backgroundColor: theme().surface },
         }}
         horizontalScrollbarOptions={{ visible: false }}
       >
         <Show
-          when={!searching()}
+          when={!searching() || compact()}
           fallback={
             <>
               <For each={results()}>
@@ -201,20 +228,30 @@ export function Sidebar(props: SidebarProps) {
           </Show>
           <For each={chats()}>{(chat) => <ChatRow {...props} chat={chat} />}</For>
         </Show>
-        <Show when={!searching() && chats().length === 0 && tg.listsComplete[listKey(view.list)]}>
-          <box paddingLeft={2} paddingTop={1}>
-            <text fg={theme().faint}>No chats here.</text>
+        <Show when={(!searching() || compact()) && chats().length === 0 && tg.listsComplete[listKey(view.list)]}>
+          <box paddingLeft={compact() ? 0 : 2} paddingTop={1} justifyContent={compact() ? "center" : "flex-start"} flexDirection="row">
+            <text fg={theme().faint}>{compact() ? "—" : "No chats here."}</text>
           </box>
         </Show>
       </scrollbox>
 
-      <box flexShrink={0} flexDirection="row" height={1} paddingLeft={2} paddingRight={2} gap={1}>
-        <text fg={tg.connection === "ready" ? theme().success : theme().warning}>●</text>
-        <text fg={theme().muted} flexGrow={1} wrapMode="none">
-          {ellipsize(tg.connection === "ready" ? (props.account ?? connectionLabel.ready) : connectionLabel[tg.connection], props.width - 15)}
-        </text>
-        <text fg={theme().accent} flexShrink={0} onMouseDown={props.onSettings}>Settings</text>
-      </box>
+      <Show
+        when={!compact()}
+        fallback={
+          <box flexShrink={0} flexDirection="row" height={1} paddingLeft={2} paddingRight={2} justifyContent="space-between">
+            <text fg={tg.connection === "ready" ? theme().success : theme().warning}>●</text>
+            <text fg={theme().accent} onMouseDown={props.onSettings}>⚙</text>
+          </box>
+        }
+      >
+        <box flexShrink={0} flexDirection="row" height={1} paddingLeft={2} paddingRight={2} gap={1}>
+          <text fg={tg.connection === "ready" ? theme().success : theme().warning}>●</text>
+          <text fg={theme().muted} flexGrow={1} wrapMode="none">
+            {tg.connection === "ready" ? "" : ellipsize(connectionLabel[tg.connection], props.width - 15)}
+          </text>
+          <text fg={theme().accent} flexShrink={0} onMouseDown={props.onSettings}>Settings</text>
+        </box>
+      </Show>
     </box>
   )
 }
@@ -223,7 +260,9 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
   const theme = useTheme()
   const { tg, view, actions } = props.store
   const chat = props.chat
-  const hasAvatar = () => props.avatars !== "off"
+  const compact = () => props.width < SIDEBAR_MIN
+  const hasAvatar = () => compact() || props.avatars !== "off"
+  const avatarDisplay = (): AvatarDisplay => (compact() && props.avatars === "off" ? "initials" : props.avatars)
   // In search results the keyboard highlight decides; otherwise the open chat.
   const selected = () => (props.highlighted !== undefined ? props.highlighted : chat.id === view.selectedChatId)
   // Row = padding (2 left, 2 right) + 1 scrollbar + avatar and gap; the rest is shared by text and the right-hand item.
@@ -240,7 +279,8 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
   return (
     <box
       flexDirection="row"
-      gap={1}
+      gap={compact() ? 0 : 1}
+      justifyContent={compact() ? "center" : "flex-start"}
       paddingLeft={2}
       paddingRight={2}
       paddingTop={1}
@@ -258,36 +298,38 @@ function ChatRow(props: SidebarProps & { chat: Chat; highlighted?: boolean; onHo
       onMouseOver={props.onHover}
     >
       <Show when={hasAvatar()}>
-        <Avatar id={chat.id} title={chat.title} photo={chat.photo} tg={tg} display={props.avatars} onNeedFile={actions.downloadFile} />
+        <Avatar id={chat.id} title={chat.title} photo={chat.photo} tg={tg} display={avatarDisplay()} onNeedFile={actions.downloadFile} />
       </Show>
-      <box flexDirection="column" flexGrow={1} minWidth={0}>
-        <box flexDirection="row" gap={1}>
-          <text fg={selected() ? theme().selectedText : theme().text} flexGrow={1} wrapMode="none">
-            {title()}
-          </text>
-          <text fg={selected() ? theme().selectedMuted : theme().faint} flexShrink={0}>
-            {time()}
-          </text>
+      <Show when={!compact()}>
+        <box flexDirection="column" flexGrow={1} minWidth={0}>
+          <box flexDirection="row" gap={1}>
+            <text fg={selected() ? theme().selectedText : theme().text} flexGrow={1} wrapMode="none">
+              {title()}
+            </text>
+            <text fg={selected() ? theme().selectedMuted : theme().faint} flexShrink={0}>
+              {time()}
+            </text>
+          </box>
+          <box flexDirection="row" gap={1}>
+            <Show
+              when={draft()}
+              fallback={
+                <text fg={selected() ? theme().selectedMuted : theme().muted} flexGrow={1} wrapMode="none">
+                  {preview()}
+                </text>
+              }
+            >
+              {(d: () => string) => (
+                <text flexGrow={1} wrapMode="none">
+                  <span style={{ fg: theme().error }}>Draft: </span>
+                  <span style={{ fg: theme().muted }}>{ellipsize(d(), room() - 7)}</span>
+                </text>
+              )}
+            </Show>
+            <Badge count={chat.unreadCount} marked={chat.markedUnread} />
+          </box>
         </box>
-        <box flexDirection="row" gap={1}>
-          <Show
-            when={draft()}
-            fallback={
-              <text fg={selected() ? theme().selectedMuted : theme().muted} flexGrow={1} wrapMode="none">
-                {preview()}
-              </text>
-            }
-          >
-            {(d: () => string) => (
-              <text flexGrow={1} wrapMode="none">
-                <span style={{ fg: theme().error }}>Draft: </span>
-                <span style={{ fg: theme().muted }}>{ellipsize(d(), room() - 7)}</span>
-              </text>
-            )}
-          </Show>
-          <Badge count={chat.unreadCount} marked={chat.markedUnread} />
-        </box>
-      </box>
+      </Show>
     </box>
   )
 }
@@ -300,6 +342,7 @@ function ArchiveRow(props: SidebarProps & { archived: Chat[] }) {
   const theme = useTheme()
   const { tg, actions } = props.store
   const [hover, setHover] = createSignal(false)
+  const compact = () => props.width < SIDEBAR_MIN
   const expanded = () => props.prefs.prefs.archive === "expanded"
   const unread = () => tg.unreadChats.archive ?? 0
   const inner = () => props.width - 5 - (expanded() && props.avatars !== "off" ? AVATAR.width + 1 : 0)
@@ -315,11 +358,12 @@ function ArchiveRow(props: SidebarProps & { archived: Chat[] }) {
   return (
     <box
       flexDirection="row"
-      gap={1}
+      gap={compact() ? 0 : 1}
+      justifyContent={compact() ? "center" : "flex-start"}
       paddingLeft={2}
       paddingRight={2}
-      paddingTop={expanded() ? 1 : 0}
-      paddingBottom={expanded() ? 1 : 0}
+      paddingTop={!compact() && expanded() ? 1 : 0}
+      paddingBottom={!compact() && expanded() ? 1 : 0}
       flexShrink={0}
       backgroundColor={hover() ? theme().buttonHover : undefined}
       onMouseOver={() => setHover(true)}
@@ -327,36 +371,45 @@ function ArchiveRow(props: SidebarProps & { archived: Chat[] }) {
       onMouseDown={() => actions.selectList({ kind: "archive" })}
     >
       <Show
-        when={expanded()}
+        when={!compact()}
         fallback={
-          <>
-            <text fg={theme().muted} flexGrow={1} wrapMode="none">
-              {ellipsize("Archived chats", inner() - 6)}
-            </text>
-            <Badge count={unread()} />
-            <Toggle />
-          </>
+          <box width={AVATAR.width} height={1} flexShrink={0} backgroundColor={theme().surfaceHigh} alignItems="center" justifyContent="center">
+            <text fg={theme().muted}>+</text>
+          </box>
         }
       >
-        <Show when={props.avatars !== "off"}>
-          <box width={AVATAR.width} height={AVATAR.height} flexShrink={0} backgroundColor={theme().surfaceHigh} alignItems="center" justifyContent="center">
-            <text fg={theme().muted}>⇩</text>
+        <Show
+          when={expanded()}
+          fallback={
+            <>
+              <text fg={theme().muted} flexGrow={1} wrapMode="none">
+                {ellipsize("Archived chats", inner() - 6)}
+              </text>
+              <Badge count={unread()} />
+              <Toggle />
+            </>
+          }
+        >
+          <Show when={props.avatars !== "off"}>
+            <box width={AVATAR.width} height={AVATAR.height} flexShrink={0} backgroundColor={theme().surfaceHigh} alignItems="center" justifyContent="center">
+              <text fg={theme().muted}>⇩</text>
+            </box>
+          </Show>
+          <box flexDirection="column" flexGrow={1} minWidth={0}>
+            <box flexDirection="row" gap={1}>
+              <text fg={theme().text} flexGrow={1} wrapMode="none">
+                Archived chats
+              </text>
+              <Toggle />
+            </box>
+            <box flexDirection="row" gap={1}>
+              <text fg={theme().muted} flexGrow={1} wrapMode="none">
+                {ellipsize(props.archived.map((c) => c.title).join(", "), inner() - (unread() ? String(unread()).length + 3 : 0))}
+              </text>
+              <Badge count={unread()} />
+            </box>
           </box>
         </Show>
-        <box flexDirection="column" flexGrow={1} minWidth={0}>
-          <box flexDirection="row" gap={1}>
-            <text fg={theme().text} flexGrow={1} wrapMode="none">
-              Archived chats
-            </text>
-            <Toggle />
-          </box>
-          <box flexDirection="row" gap={1}>
-            <text fg={theme().muted} flexGrow={1} wrapMode="none">
-              {ellipsize(props.archived.map((c) => c.title).join(", "), inner() - (unread() ? String(unread()).length + 3 : 0))}
-            </text>
-            <Badge count={unread()} />
-          </box>
-        </box>
       </Show>
     </box>
   )

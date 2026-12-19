@@ -14,7 +14,8 @@ test("renders chats in Telegram order and opens the first one", async () => {
   expect(frame.indexOf("Saved Messages")).toBeLessThan(frame.indexOf("Alice"))
   expect(frame).toContain("teletty dev")
   expect(frame).not.toContain("Old Channel") // archived
-  expect(frame).toContain("● You")
+  expect(frame).toContain("●")
+  expect(frame).toContain("Settings")
   expect(app.store.view.selectedChatId).toBe(10)
 })
 

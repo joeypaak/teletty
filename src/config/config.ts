@@ -111,7 +111,7 @@ export function parseConfig(doc: unknown): LoadedConfig {
   }
 
   const layout = section("layout", ["chat_list_width", "sidebar", "narrow_breakpoint"])
-  int("layout.chat_list_width", layout.chat_list_width, 20, 80, (n) => (config.layout.chatListWidth = n))
+  int("layout.chat_list_width", layout.chat_list_width, 8, 80, (n) => (config.layout.chatListWidth = n))
   if (layout.sidebar !== undefined) {
     if (typeof layout.sidebar === "boolean") config.layout.sidebar = layout.sidebar
     else warn("layout.sidebar", "must be true or false")

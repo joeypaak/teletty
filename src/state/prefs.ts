@@ -21,6 +21,10 @@ export interface Prefs {
   archive: ArchiveMode
 }
 
+/** Collapsed avatar-only sidebar width. */
+export const SIDEBAR_COMPACT_WIDTH = 8
+/** Dragging the divider to or below this column snaps to SIDEBAR_COMPACT_WIDTH. */
+export const SIDEBAR_SNAP = 16
 export const SIDEBAR_MIN = 24
 export const SIDEBAR_MAX = 80
 
@@ -41,7 +45,12 @@ export function mergePrefs(defaults: Prefs, saved: unknown): Prefs {
   if (s.images === "inline" || s.images === "cards") p.images = s.images
   if ((syntaxModes as unknown[]).includes(s.syntax)) p.syntax = s.syntax as SyntaxMode
   if (typeof s.sidebarVisible === "boolean") p.sidebarVisible = s.sidebarVisible
-  if (typeof s.sidebarWidth === "number" && s.sidebarWidth >= SIDEBAR_MIN && s.sidebarWidth <= SIDEBAR_MAX) p.sidebarWidth = Math.round(s.sidebarWidth)
+  if (
+    typeof s.sidebarWidth === "number" &&
+    (Math.round(s.sidebarWidth) === SIDEBAR_COMPACT_WIDTH || (s.sidebarWidth >= SIDEBAR_MIN && s.sidebarWidth <= SIDEBAR_MAX))
+  ) {
+    p.sidebarWidth = Math.round(s.sidebarWidth)
+  }
   if (s.messageLayout === "list" || s.messageLayout === "bubbles") p.messageLayout = s.messageLayout
   if (s.archive === "collapsed" || s.archive === "expanded" || s.archive === "hidden") p.archive = s.archive
   return p
