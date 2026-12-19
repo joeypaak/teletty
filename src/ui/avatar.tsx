@@ -30,8 +30,12 @@ export function Avatar(props: {
   tg: TelegramState
   display: AvatarDisplay
   onNeedFile: (fileId: number) => void
+  width?: number
+  height?: number
 }) {
   const theme = useTheme()
+  const w = () => props.width ?? AVATAR.width
+  const h = () => props.height ?? AVATAR.height
   const file = () => (props.photo ? props.tg.files[props.photo.fileId] : undefined)
   const source = () => {
     if (props.display !== "photos" || !props.photo) return undefined
@@ -44,7 +48,7 @@ export function Avatar(props: {
   return (
     <Switch
       fallback={
-        <box width={AVATAR.width} height={AVATAR.height} flexShrink={0} backgroundColor={peerColor(props.id)} alignItems="center" justifyContent="center">
+        <box width={w()} height={h()} flexShrink={0} backgroundColor={peerColor(props.id)} alignItems="center" justifyContent="center">
           <text fg={theme().selectedText}>
             <b>{initials(props.title)}</b>
           </text>
@@ -52,7 +56,7 @@ export function Avatar(props: {
       }
     >
       <Match when={props.display === "off"}>{null}</Match>
-      <Match when={source()}>{(src: () => string | Buffer) => <image source={src()} fit="cover" width={AVATAR.width} height={AVATAR.height} flexShrink={0} />}</Match>
+      <Match when={source()}>{(src: () => string | Buffer) => <image source={src()} fit="cover" width={w()} height={h()} flexShrink={0} />}</Match>
     </Switch>
   )
 }

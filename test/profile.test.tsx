@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { stripWindow } from "../src/ui/media-viewer"
 import { locate, renderApp, type Setup } from "./helpers"
 
 let setup: Setup | undefined
@@ -96,4 +97,59 @@ test("channel profile shows subscribers and Leave confirmation, and clicking a m
   const sender = locate(setup.captureCharFrame(), "Alice Morse", 36)
   await setup.mockMouse.click(sender.x + 1, sender.y)
   await setup.waitForFrame((f) => f.includes("@alice") && f.includes("Telegraph enthusiast"))
+})
+
+test("clicking the big profile picture opens the image viewer with full profile photo history", async () => {
+  const app = await renderApp({ width: 110, height: 38 })
+  setup = app.setup
+
+  await app.store.actions.selectChat(11)
+  await setup.waitForFrame((f) => f.split("\n").slice(0, 4).join("\n").includes("Alice"))
+
+  // Open Alice's profile sheet.
+  const headerName = locate(setup.captureCharFrame(), "Alice", 36)
+  await setup.mockMouse.click(headerName.x + 1, headerName.y)
+  const profileFrame = await setup.waitForFrame((f) => f.includes("@alice") && f.includes("Telegraph enthusiast"))
+
+  // Click the large hero profile picture inside the profile overlay (between "Info" and "online").
+  const lines = profileFrame.split("\n")
+  const infoY = locate(profileFrame, "Info").y
+  const onlineY = locate(profileFrame, "online").y
+  const avatarY = lines.findIndex((l, y) => y > infoY && y < onlineY && l.slice(40, 70).includes(" A "))
+  expect(avatarY).toBeGreaterThan(infoY)
+  const avatarX = lines[avatarY]!.indexOf(" A ", 40) + 1
+  await setup.mockMouse.click(avatarX, avatarY)
+
+  // Viewer opens stacked on top showing 1 of 3 profile photos without "Show in chat",
+  // with a horizontal thumbnail filmstrip underneath (active tile underlined with ━━━━━━).
+  const viewer1 = await setup.waitForFrame((f) => f.includes("1 of 3") && f.includes("━━━━━━"))
+  expect(viewer1).toContain("Alice")
+  expect(viewer1).not.toContain("Show in chat")
+
+  // Clicking the third thumbnail in the filmstrip jumps directly to 3 of 3.
+  const activeBar = locate(viewer1, "━━━━━━")
+  // Tile 1 = 6 cols, gap = 1, tile 2 = 4 cols, gap = 1, tile 3 starts at +12 cols (row above activeBar).
+  await setup.mockMouse.click(activeBar.x + 13, activeBar.y - 1)
+  await setup.waitForFrame((f) => f.includes("3 of 3"))
+
+  // Browse profile photo history with ← and →.
+  setup.mockInput.pressArrow("left")
+  await setup.waitForFrame((f) => f.includes("2 of 3"))
+  setup.mockInput.pressArrow("right")
+  await setup.waitForFrame((f) => f.includes("3 of 3"))
+  setup.mockInput.pressArrow("left")
+  await setup.waitForFrame((f) => f.includes("2 of 3"))
+
+  // Esc closes the viewer and returns to the profile sheet.
+  setup.mockInput.pressEscape()
+  await Bun.sleep(100)
+  const back = await setup.waitForFrame((f) => !f.includes("2 of 3") && f.includes("@alice"))
+  expect(back).toContain("Telegraph enthusiast")
+})
+
+test("stripWindow centers visible thumbnails around the active item", () => {
+  expect(stripWindow(3, 0, 7)).toEqual({ start: 0, end: 3 })
+  expect(stripWindow(20, 0, 5)).toEqual({ start: 0, end: 5 })
+  expect(stripWindow(20, 10, 5)).toEqual({ start: 8, end: 13 })
+  expect(stripWindow(20, 19, 5)).toEqual({ start: 15, end: 20 })
 })

@@ -1,19 +1,27 @@
 import type { VideoRenderable } from "@opentui/core"
 import { useBindings } from "@opentui/keymap/solid"
-import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch } from "solid-js"
 import { contentText, displayName } from "../state/selectors"
 import type { AppStore } from "../state/store"
 import type { FormattedText, Media, Message } from "../telegram/types"
-import { clock, duration, ellipsize, fileSize } from "./format"
+import { clock, duration, ellipsize, fileSize, listTime } from "./format"
 import { bindingsFor, formatKey, type CommandName } from "./keys"
 import { RichText } from "./rich-text"
 import { useTheme } from "./theme"
 
-/** One photo or video in the viewer, and the message it belongs to. */
+/** One photo or video in the viewer, backed by either a chat message or a standalone item (e.g. a profile photo). */
 export interface ViewerItem {
-  message: Message
+  /** Unique key for tracking the current item; defaults to `message.id` or `media.file.id`. */
+  key?: string | number
+  message?: Message
   media: Media
+  /** Header title when not backed by a chat message (e.g. profile name). */
+  title?: string
+  /** Unix timestamp when not backed by a chat message (e.g. profile photo `addedDate`). */
+  date?: number
 }
+
+const itemKey = (i: ViewerItem): string | number => i.key ?? i.message?.id ?? i.media.file.id
 
 /** Kinds the viewer shows; files, songs and voice messages open in another app. */
 export const viewable = (m: Media) => m.kind === "photo" || m.kind === "video" || m.kind === "animation" || m.kind === "videoNote"
@@ -28,6 +36,71 @@ export function fitCells(w: number | undefined, h: number | undefined, cols: num
   if (!w || !h) return { cols, rows }
   const byRows = Math.round((rows * 2 * w) / h)
   return byRows <= cols ? { cols: Math.max(4, byRows), rows } : { cols, rows: Math.max(2, Math.round((cols * h) / w / 2)) }
+}
+
+/** Visible slice of thumbnails centered around `index` in the bottom filmstrip. */
+export function stripWindow(total: number, index: number, maxTiles: number): { start: number; end: number } {
+  if (total <= maxTiles) return { start: 0, end: total }
+  const half = Math.floor(maxTiles / 2)
+  const start = Math.max(0, Math.min(total - maxTiles, index - half))
+  return { start, end: start + maxTiles }
+}
+
+const STRIP_TILE_COLS = 4
+const STRIP_ACTIVE_COLS = 6
+const STRIP_ROWS = 2
+
+function FilmstripTile(props: { item: ViewerItem; active: boolean; store: AppStore; onSelect: () => void }) {
+  const theme = useTheme()
+  const { tg, actions } = props.store
+  const media = () => props.item.media
+  const cols = () => (props.active ? STRIP_ACTIVE_COLS : STRIP_TILE_COLS)
+
+  createEffect(() => {
+    const m = media()
+    const id = m.preview?.file.id ?? (m.kind === "photo" ? m.file.id : undefined)
+    if (id !== undefined) actions.downloadFile(id, 4)
+  })
+
+  const source = (): string | Buffer | undefined => {
+    const m = media()
+    const p = m.preview ? tg.files[m.preview.file.id] : m.kind === "photo" ? tg.files[m.file.id] : undefined
+    if (p?.done && p.path) return p.path
+    if (m.kind === "photo") {
+      const f = tg.files[m.file.id]
+      if (f?.done && f.path) return f.path
+    }
+    return m.minithumbnail ? Buffer.from(m.minithumbnail, "base64") : undefined
+  }
+
+  return (
+    <box
+      flexDirection="column"
+      flexShrink={0}
+      onMouseDown={(e) => {
+        if (e.button === 0) {
+          e.stopPropagation()
+          props.onSelect()
+        }
+      }}
+    >
+      <Show
+        when={source()}
+        fallback={
+          <box width={cols()} height={STRIP_ROWS} backgroundColor={props.active ? theme().surfaceHigh : theme().surface} alignItems="center" justifyContent="center">
+            <text fg={props.active ? theme().text : theme().muted}>
+              {media().kind === "video" || media().kind === "videoNote" ? "▶" : media().kind === "animation" ? "GIF" : "IMG"}
+            </text>
+          </box>
+        }
+      >
+        {(src: () => string | Buffer) => <image source={src()} fit="cover" width={cols()} height={STRIP_ROWS} />}
+      </Show>
+      <text fg={props.active ? theme().accent : theme().faint} height={1}>
+        {props.active ? "━".repeat(STRIP_ACTIVE_COLS) : " ".repeat(STRIP_TILE_COLS)}
+      </text>
+    </box>
+  )
 }
 
 const SEEK = 5
@@ -46,8 +119,8 @@ export interface MediaViewerProps {
   onExternal: (item: ViewerItem) => void
   onCopy: (item: ViewerItem) => void
   onSave: (item: ViewerItem) => void
-  /** Close the viewer and point at the item's message in the chat. */
-  onShow: (item: ViewerItem) => void
+  /** Close the viewer and point at the item's message in the chat. Omit for non-chat media (e.g. profile photos). */
+  onShow?: (item: ViewerItem) => void
   onClose: () => void
 }
 
@@ -59,10 +132,10 @@ export interface MediaViewerProps {
 export function MediaViewer(props: MediaViewerProps) {
   const theme = useTheme()
   const { tg, actions } = props.store
-  // Track the current item by message: the same file can appear several times.
-  const [current, setCurrent] = createSignal(props.start.message.id)
+  // Track the current item by key/message: the same file can appear several times.
+  const [current, setCurrent] = createSignal<string | number>(itemKey(props.start))
   const items = createMemo(() => props.items())
-  const index = () => Math.max(0, items().findIndex((i) => i.message.id === current()))
+  const index = () => Math.max(0, items().findIndex((i) => itemKey(i) === current()))
   const item = () => items()[index()] ?? props.start
   const media = () => item().media
   const file = () => tg.files[media().file.id]
@@ -92,7 +165,7 @@ export function MediaViewer(props: MediaViewerProps) {
 
   const go = (delta: number) => {
     const next = items()[index() + delta]
-    if (next) setCurrent(next.message.id)
+    if (next) setCurrent(itemKey(next))
   }
   const copyPhoto = () => {
     if (!isVideo()) props.onCopy(item())
@@ -115,17 +188,33 @@ export function MediaViewer(props: MediaViewerProps) {
       { name: "viewer.external", run: () => props.onExternal(item()) },
       { name: "viewer.copy", run: copyPhoto },
       { name: "viewer.save", run: () => props.onSave(item()) },
-      { name: "viewer.show", run: () => props.onShow(item()) },
+      { name: "viewer.show", run: () => props.onShow?.(item()) },
     ],
-    bindings: bindingsFor(props.keys, viewerCommands),
+    bindings: bindingsFor(props.keys, props.onShow ? viewerCommands : viewerCommands.filter((c) => c !== "viewer.show")),
   }))
 
   const caption = (): FormattedText | undefined => {
-    const t = contentText(item().message.content)
+    const m = item().message
+    if (!m) return undefined
+    const t = contentText(m.content)
     return t?.text ? t : undefined
   }
-  // Rows: header, picture, controls, caption (up to 3 lines), hints, with gaps.
-  const area = () => ({ cols: props.width, rows: Math.max(4, props.height - 7 - (caption() ? 4 : 0)) })
+  const headerText = () => {
+    const i = item()
+    if (i.message) return `${displayName(tg, i.message.sender)} · ${clock(i.message.date)}`
+    const label = i.title ?? "Photo"
+    return i.date ? `${label} · ${listTime(i.date)}` : label
+  }
+  const showStrip = () => items().length > 1 && props.height >= 16
+  const maxStripTiles = () => Math.max(3, Math.floor((props.width - 8) / (STRIP_TILE_COLS + 1)))
+  const stripSlice = createMemo(() => {
+    const all = items()
+    const win = stripWindow(all.length, index(), maxStripTiles())
+    return { ...win, items: all.slice(win.start, win.end) }
+  })
+
+  // Rows: header, picture, filmstrip (when > 1 item), controls, caption (up to 3 lines), hints, with gaps.
+  const area = () => ({ cols: props.width, rows: Math.max(4, props.height - 7 - (showStrip() ? STRIP_ROWS + 2 : 0) - (caption() ? 4 : 0)) })
   const box = () => fitCells(media().width ?? media().preview?.width, media().height ?? media().preview?.height, area().cols, area().rows)
   const still = (): string | Buffer | undefined => {
     if (!isVideo() && file()?.done) return file()!.path
@@ -154,7 +243,7 @@ export function MediaViewer(props: MediaViewerProps) {
       isVideo() && !loops() && `${k("viewer.back")}/${k("viewer.forward")} seek`,
       isVideo() && !loops() && `${k("viewer.mute")} sound`,
       !isVideo() && `${k("viewer.copy")} copy image`,
-      `${k("viewer.show")} show in chat`,
+      props.onShow && `${k("viewer.show")} show in chat`,
       `${k("viewer.external")} open in app`,
       `${k("viewer.save")} save`,
     ]
@@ -171,9 +260,11 @@ export function MediaViewer(props: MediaViewerProps) {
     <box flexDirection="column" gap={1}>
       <box flexDirection="row" justifyContent="space-between">
         <text fg={theme().text} wrapMode="none">
-          <b>{ellipsize(`${displayName(tg, item().message.sender)} · ${clock(item().message.date)}`, Math.max(1, props.width - 19))}</b>
+          <b>{ellipsize(headerText(), Math.max(1, props.width - (props.onShow ? 19 : 6)))}</b>
         </text>
-        <Button label="Show in chat" onClick={() => props.onShow(item())} />
+        <Show when={props.onShow}>
+          <Button label="Show in chat" onClick={() => props.onShow?.(item())} />
+        </Show>
         <text fg={theme().muted} onMouseUp={props.onClose}>
           esc
         </text>
@@ -210,6 +301,27 @@ export function MediaViewer(props: MediaViewerProps) {
           <Match when={still()}>{(src: () => string | Buffer) => <image source={src()} onMouseDown={e => { if (e.button === 2) copyPhoto() }} fit="fit" width={box().cols} height={box().rows} />}</Match>
         </Switch>
       </box>
+
+      <Show when={showStrip()}>
+        <box flexDirection="row" justifyContent="center" alignItems="center" gap={1} height={STRIP_ROWS + 1}>
+          <Show when={stripSlice().start > 0}>
+            <text fg={theme().faint} flexShrink={0} onMouseDown={() => go(-1)}>‹</text>
+          </Show>
+          <For each={stripSlice().items}>
+            {(entry) => (
+              <FilmstripTile
+                item={entry}
+                active={itemKey(entry) === itemKey(item())}
+                store={props.store}
+                onSelect={() => setCurrent(itemKey(entry))}
+              />
+            )}
+          </For>
+          <Show when={stripSlice().end < items().length}>
+            <text fg={theme().faint} flexShrink={0} onMouseDown={() => go(1)}>›</text>
+          </Show>
+        </box>
+      </Show>
 
       <box flexDirection="row" gap={2} justifyContent="space-between">
         <box flexDirection="row" gap={1} flexShrink={0}>

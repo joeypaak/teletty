@@ -31,9 +31,9 @@ import { RichTextActionsContext, SyntaxContext, type RichTextActions } from "./u
 import type { Syntax } from "./syntax/syntax"
 import { copyPng, pastePng, readClipboard, type ClipboardContent } from "./ui/image-clipboard"
 import { freeName, openExternal } from "./ui/open"
-import { MediaViewer, viewable, viewerItems } from "./ui/media-viewer"
+import { MediaViewer, viewable, viewerItems, type ViewerItem } from "./ui/media-viewer"
 import { links, plainText } from "./telegram/text"
-import type { BotCommand, Chat, ChatId, Media, Message, MessageActions, UserId } from "./telegram/types"
+import type { BotCommand, Chat, ChatId, ChatProfile, Media, Message, MessageActions, UserId } from "./telegram/types"
 import { bindingsFor, formatKey, type CommandName } from "./ui/keys"
 import { OverlayHost } from "./ui/overlay-host"
 import { ResizeHandle } from "./ui/resize-handle"
@@ -211,12 +211,12 @@ function App(props: AppProps) {
           height={dims().height - 4}
           keys={props.keys}
           onExternal={(i) => void openExternally(i.media)}
-          onCopy={(i) => void copyImage(i.message)}
-          onSave={(i) => void saveMedia(i.message, i.media)}
+          onCopy={(i) => { if (i.message) void copyImage(i.message) }}
+          onSave={(i) => void saveMedia(i.message?.date ?? i.date ?? Math.floor(Date.now() / 1000), i.media)}
           onShow={(i) => {
             close()
             opts?.onShowInChat?.()
-            compose.select(albumHead(i.message))
+            if (i.message) compose.select(albumHead(i.message))
           }}
           onClose={() => close()}
         />
@@ -253,15 +253,8 @@ function App(props: AppProps) {
     if (media.kind === "photo" || (media.kind === "document" && /^image\/(png|jpeg|webp|avif|heic)$/i.test(media.mimeType ?? ""))) return media.file
   }
 
-  const copyImage = async (m: Message, can?: MessageActions) => {
-    const image = imageFile(m)
-    if (!image) return
-    const permissions = can ?? await actions.messageActions(m.chatId, m.id)
-    if (!permissions?.canSave) {
-      ui.toast("error", permissions ? "This image is protected" : "Couldn't check image permissions")
-      return
-    }
-    const file = await actions.fetchFile(image.id)
+  const copyImageFile = async (fileId: number) => {
+    const file = await actions.fetchFile(fileId)
     if (!file?.path) return
     try {
       const png = await new Bun.Image(Bun.file(file.path), { maxPixels: 40_000_000 }).png().bytes()
@@ -271,11 +264,23 @@ function App(props: AppProps) {
       ui.toast("error", error instanceof Error ? error.message : "Couldn't copy image")
     }
   }
-  const saveMedia = async (m: Message, media: Media) => {
+
+  const copyImage = async (m: Message, can?: MessageActions) => {
+    const image = imageFile(m)
+    if (!image) return
+    const permissions = can ?? await actions.messageActions(m.chatId, m.id)
+    if (!permissions?.canSave) {
+      ui.toast("error", permissions ? "This image is protected" : "Couldn't check image permissions")
+      return
+    }
+    await copyImageFile(image.id)
+  }
+
+  const saveMedia = async (date: number, media: Media) => {
     const file = await actions.fetchFile(media.file.id)
     if (!file?.path) return
     const dir = props.downloadsDir ?? join(homedir(), "Downloads")
-    const stamp = new Date(m.date * 1000).toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")
+    const stamp = new Date(date * 1000).toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")
     const name = media.fileName || `${media.kind === "voice" ? "voice" : media.kind}_${stamp}${extname(file.path)}`
     try {
       const dest = freeName(dir, name)
@@ -284,6 +289,41 @@ function App(props: AppProps) {
     } catch (e) {
       ui.toast("error", `Couldn't save: ${e instanceof Error ? e.message : String(e)}`)
     }
+  }
+
+  const openProfilePhotos = (profile: ChatProfile, startIndex = 0) => {
+    const photos = profile.photos
+    if (!photos?.length) return
+    const list: ViewerItem[] = photos.map((p) => ({
+      key: `profile:${p.id}`,
+      media: p.media,
+      title: profile.title,
+      date: p.addedDate || undefined,
+    }))
+    const start = list[startIndex] ?? list[0]!
+    if (!inlineImages()) {
+      void openExternally(start.media)
+      return
+    }
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: "center",
+      width: dims().width - 4,
+      render: () => (
+        <MediaViewer
+          store={store}
+          items={() => list}
+          start={start}
+          width={dims().width - 10}
+          height={dims().height - 4}
+          keys={props.keys}
+          onExternal={(i) => void openExternally(i.media)}
+          onCopy={(i) => void copyImageFile(i.media.file.id)}
+          onSave={(i) => void saveMedia(i.date ?? Math.floor(Date.now() / 1000), i.media)}
+          onClose={() => close()}
+        />
+      ),
+    })
   }
 
   const startEdit = (m: Message) => {
@@ -391,7 +431,7 @@ function App(props: AppProps) {
         items.push({ label: inViewer ? "View" : "Open", hint: "Alt+O", run: () => openMedia(m, media) })
         if (inViewer) items.push({ label: "Open in another app", run: () => void openExternally(media) })
       }
-      items.push({ label: "Save to Downloads", run: () => void saveMedia(m, media) })
+      items.push({ label: "Save to Downloads", run: () => void saveMedia(m.date, media) })
     }
     if (can?.canReply ?? true) items.push({ label: "Reply", hint: "Alt+R", run: () => compose.reply(m.id) })
     if (can?.canEdit) items.push({ label: "Edit", hint: "Alt+E", run: () => startEdit(m) })
@@ -742,6 +782,7 @@ function App(props: AppProps) {
           onOpenMedia={(m, media) => {
             openMedia(m, media, { stack: true, onShowInChat: close })
           }}
+          onOpenProfilePhotos={(profile, startIndex) => openProfilePhotos(profile, startIndex)}
           onOpenLink={(url) => open(url)}
           onJump={(cid, id) => {
             close()

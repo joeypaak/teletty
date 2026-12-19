@@ -105,6 +105,7 @@ export function ProfileSheet(props: {
   onCopy: (text: string, label: string) => void
   onOpenUser: (userId: UserId) => void
   onOpenMedia?: (m: Message, media: Media) => void
+  onOpenProfilePhotos?: (profile: ChatProfile, startIndex?: number) => void
   onOpenLink?: (url: string) => void
   onJump?: (chatId: ChatId, messageId: number) => void
   onLeave?: () => void
@@ -179,6 +180,13 @@ export function ProfileSheet(props: {
       { name: "profile.nextTab", run: () => cycleTab(1) },
       { name: "profile.up", run: () => scrollBy(-2) },
       { name: "profile.down", run: () => scrollBy(2) },
+      {
+        name: "profile.photo",
+        run: () => {
+          const p = profile()
+          if (p?.photos?.length) props.onOpenProfilePhotos?.(p, 0)
+        },
+      },
     ],
     bindings: props.ui.overlays().length === depth ? [
       { key: "left", cmd: "profile.prevTab" },
@@ -186,17 +194,23 @@ export function ProfileSheet(props: {
       { key: "tab", cmd: "profile.nextTab" },
       { key: "up", cmd: "profile.up" },
       { key: "down", cmd: "profile.down" },
+      { key: "o", cmd: "profile.photo" },
     ] : [],
   }))
 
   const shareText = (p: ChatProfile) => (p.username ? `@${p.username}` : p.inviteLink)
   const shareUrl = (p: ChatProfile) => (p.username ? `https://t.me/${p.username}` : p.inviteLink)
   const hasInfoCard = (p: ChatProfile) => !!(p.bio || p.username || p.inviteLink || p.phone)
+  const heroPhoto = (p: ChatProfile) => {
+    const first = p.photos?.[0]?.media
+    if (first) return { fileId: first.file.id, minithumbnail: first.minithumbnail ?? p.photo?.minithumbnail }
+    return p.photo
+  }
   const listHeight = () => {
     const p = profile()
     if (tab() !== "members" && !loadingTab() && items().length === 0) return 2
-    const overhead = p && hasInfoCard(p) ? 25 : 18
-    return Math.max(5, Math.min(12, dims().height - overhead))
+    const overhead = (p && hasInfoCard(p) ? 25 : 18) + (props.avatars !== "off" ? 6 : 0)
+    return Math.max(4, Math.min(10, dims().height - overhead))
   }
   // Compact square tiles (10×5 cells ≈ 1:1 visual aspect) laid out in a gallery grid.
   const thumbCols = 10
@@ -214,17 +228,27 @@ export function ProfileSheet(props: {
     <Show when={!loading() && profile()} fallback={<text fg={theme().muted}>Loading profile…</text>}>
       {(p: () => ChatProfile) => (
         <box flexDirection="column" gap={1}>
-          {/* Hero: centered avatar, title, subtitle */}
+          {/* Hero: centered big avatar (clickable to view history), title, subtitle */}
           <box flexDirection="column" alignItems="center" gap={0}>
             <Show when={props.avatars !== "off"}>
-              <box paddingBottom={1}>
+              <box
+                paddingBottom={1}
+                onMouseDown={(e) => {
+                  if (e.button === 0 && p().photos?.length) {
+                    e.stopPropagation()
+                    props.onOpenProfilePhotos?.(p(), 0)
+                  }
+                }}
+              >
                 <Avatar
                   id={p().userId ?? p().chatId ?? 0}
                   title={p().title}
-                  photo={p().photo}
+                  photo={heroPhoto(p())}
                   tg={tg}
                   display={props.avatars}
                   onNeedFile={actions.downloadFile}
+                  width={16}
+                  height={8}
                 />
               </box>
             </Show>

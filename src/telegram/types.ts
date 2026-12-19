@@ -206,6 +206,12 @@ export interface ProfileMember {
   photo?: Photo
 }
 
+export interface ProfilePhoto {
+  id: string
+  addedDate: number
+  media: Media
+}
+
 export interface ChatProfile {
   chatId?: ChatId
   userId?: UserId
@@ -214,6 +220,8 @@ export interface ChatProfile {
   subtitle: string
   verified?: boolean
   photo?: Photo
+  /** Profile picture history, newest first (current photo first). */
+  photos?: ProfilePhoto[]
   bio?: string
   username?: string
   phone?: string

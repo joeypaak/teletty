@@ -6,9 +6,9 @@ import * as tdl from "tdl"
 import type * as Td from "tdlib-types"
 import { getTdjson } from "prebuilt-tdlib"
 import type { Logger } from "../../log"
-import type { Topic, ChatId, ChatListRef, ChatProfile, FormattedText, Message, MessageId, OutgoingMedia, ProfileMember, SharedMediaTab, TelegramEvent, TelegramService } from "../types"
+import type { Topic, ChatId, ChatListRef, ChatProfile, FormattedText, Message, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, SharedMediaTab, TelegramEvent, TelegramService } from "../types"
 import { toMarkdown } from "../text"
-import { mapBotCommands, mapDraft, mapActions, mapFile, mapMessage, mapUser, toTdChatList, translateUpdate } from "./map"
+import { mapBotCommands, mapDraft, mapActions, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, mapUser, toTdChatList, translateUpdate } from "./map"
 
 export interface TdlibOptions {
   apiId: number
@@ -538,13 +538,65 @@ export class TdlibService implements TelegramService {
     }
   }
 
+  private collectProfilePhotos(candidates: (Td.chatPhoto | undefined)[], fallback?: Td.chatPhotoInfo | Td.profilePhoto): ProfilePhoto[] | undefined {
+    const seen = new Set<string>()
+    const out: ProfilePhoto[] = []
+    for (const raw of candidates) {
+      if (!raw || seen.has(raw.id)) continue
+      const mapped = mapProfilePhoto(raw)
+      if (!mapped) continue
+      seen.add(raw.id)
+      out.push(mapped)
+      for (const s of raw.sizes) {
+        if (s.photo.local.is_downloading_completed && s.photo.local.path) {
+          this.emit({ type: "file", file: mapFile(s.photo) })
+        }
+      }
+    }
+    if (out.length === 0 && fallback) {
+      out.push(mapFallbackProfilePhoto(fallback))
+      for (const f of [fallback.small, fallback.big]) {
+        if (f.local.is_downloading_completed && f.local.path) {
+          this.emit({ type: "file", file: mapFile(f) })
+        }
+      }
+    }
+    return out.length > 0 ? out : undefined
+  }
+
+  private async chatPhotoHistory(chatId: ChatId): Promise<Td.chatPhoto[]> {
+    try {
+      const res = await this.td.invoke({
+        _: "searchChatMessages",
+        chat_id: chatId,
+        query: "",
+        from_message_id: 0,
+        offset: 0,
+        limit: 50,
+        filter: { _: "searchMessagesFilterChatPhoto" },
+      })
+      const photos: Td.chatPhoto[] = []
+      for (const m of res.messages) {
+        if (m.content._ === "messageChatChangePhoto") photos.push(m.content.photo)
+      }
+      return photos
+    } catch {
+      return []
+    }
+  }
+
   async getUserProfile(userId: number, chatId?: ChatId): Promise<ChatProfile> {
-    const [u, full] = await Promise.all([
+    const [u, full, history] = await Promise.all([
       this.td.invoke({ _: "getUser", user_id: userId }),
       this.td.invoke({ _: "getUserFullInfo", user_id: userId }),
+      this.td.invoke({ _: "getUserProfilePhotos", user_id: userId, offset: 0, limit: 100 }).catch(() => undefined),
     ])
     const title = [u.first_name, u.last_name].filter(Boolean).join(" ") || `User ${userId}`
     const username = u.usernames?.active_usernames[0]
+    const photos = this.collectProfilePhotos(
+      [full.personal_photo, full.photo, full.public_photo, ...(history?.photos ?? [])],
+      u.profile_photo,
+    )
     return {
       chatId,
       userId,
@@ -553,6 +605,7 @@ export class TdlibService implements TelegramService {
       subtitle: this.userStatus(u.status, u.id, u.type),
       verified: !!u.verification_status?.is_verified,
       photo: u.profile_photo ? { fileId: u.profile_photo.small.id, minithumbnail: u.profile_photo.minithumbnail?.data } : undefined,
+      photos,
       bio: full.bio?.text || undefined,
       username: username || undefined,
       phone: u.phone_number ? `+${u.phone_number.replace(/^\+/, "")}` : undefined,
@@ -566,9 +619,10 @@ export class TdlibService implements TelegramService {
       return this.getUserProfile(chat.type.user_id, chatId)
     }
     if (chat.type._ === "chatTypeBasicGroup") {
-      const [bg, full] = await Promise.all([
+      const [bg, full, history] = await Promise.all([
         this.td.invoke({ _: "getBasicGroup", basic_group_id: chat.type.basic_group_id }),
         this.td.invoke({ _: "getBasicGroupFullInfo", basic_group_id: chat.type.basic_group_id }),
+        this.chatPhotoHistory(chatId),
       ])
       const members = (await Promise.all(full.members.slice(0, 50).map((m) => this.mapMember(m)))).filter(
         (m): m is ProfileMember => !!m,
@@ -579,6 +633,7 @@ export class TdlibService implements TelegramService {
         kind: "group",
         subtitle: `${bg.member_count} ${bg.member_count === 1 ? "member" : "members"}`,
         photo,
+        photos: this.collectProfilePhotos([full.photo, ...history], chat.photo),
         bio: full.description || undefined,
         inviteLink: full.invite_link?.invite_link || undefined,
         memberCount: bg.member_count,
@@ -587,9 +642,10 @@ export class TdlibService implements TelegramService {
       }
     }
     if (chat.type._ === "chatTypeSupergroup") {
-      const [sg, full] = await Promise.all([
+      const [sg, full, history] = await Promise.all([
         this.td.invoke({ _: "getSupergroup", supergroup_id: chat.type.supergroup_id }),
         this.td.invoke({ _: "getSupergroupFullInfo", supergroup_id: chat.type.supergroup_id }),
+        this.chatPhotoHistory(chatId),
       ])
       const count = full.member_count || sg.member_count
       const unit = sg.is_channel ? (count === 1 ? "subscriber" : "subscribers") : count === 1 ? "member" : "members"
@@ -615,6 +671,7 @@ export class TdlibService implements TelegramService {
         subtitle: count > 0 ? `${count} ${unit}` : sg.is_channel ? "channel" : "group",
         verified: !!sg.verification_status?.is_verified,
         photo,
+        photos: this.collectProfilePhotos([full.photo, ...history], chat.photo),
         bio: full.description || undefined,
         username: sg.usernames?.active_usernames[0] || undefined,
         inviteLink: full.invite_link?.invite_link || undefined,
@@ -623,7 +680,7 @@ export class TdlibService implements TelegramService {
         canLeave: true,
       }
     }
-    return { chatId, title: chat.title, kind: "secret", subtitle: "secret chat", photo }
+    return { chatId, title: chat.title, kind: "secret", subtitle: "secret chat", photo, photos: this.collectProfilePhotos([], chat.photo) }
   }
 
   async getSharedMedia(chatId: ChatId, tab: SharedMediaTab): Promise<Message[]> {

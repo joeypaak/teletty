@@ -2,7 +2,7 @@ import { basename, join } from "node:path"
 import { findDemoAssetsDir } from "../config/assets"
 import { messagePreview } from "../state/selectors"
 import { detectUrls, parseMarkdown, toMarkdown } from "./text"
-import type { Topic, AuthState, Chat, ChatId, ChatListRef, ChatProfile, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, OutgoingMedia, ProfileMember, SharedMediaTab, TelegramEvent, TelegramService, TextEntity, User } from "./types"
+import type { Topic, AuthState, Chat, ChatId, ChatListRef, ChatProfile, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, SharedMediaTab, TelegramEvent, TelegramService, TextEntity, User } from "./types"
 
 /** Original media made for the demo with ffmpeg's generators (fractals, cellular automata). */
 const assetDir = findDemoAssetsDir({ moduleUrl: import.meta.url })
@@ -607,6 +607,19 @@ export class DemoService implements TelegramService {
       2: "online",
       3: "last seen within a week",
     }
+    const demoPhoto = (id: string, fileId: number, w: number, h: number, daysAgo: number): ProfilePhoto => ({
+      id,
+      addedDate: now() - daysAgo * 86_400,
+      media: { kind: "photo", file: remote(fileId), preview: pic(fileId, w, h), width: w, height: h },
+    })
+    const userPhotos: Record<number, ProfilePhoto[]> = {
+      2: [
+        demoPhoto("alice-1", 903, 640, 640, 2),
+        demoPhoto("alice-2", 905, 640, 800, 30),
+        demoPhoto("alice-3", 902, 800, 500, 90),
+      ],
+      3: [demoPhoto("bob-1", 904, 640, 480, 14)],
+    }
     return {
       chatId,
       userId,
@@ -617,6 +630,7 @@ export class DemoService implements TelegramService {
       phone: userId === 2 ? "+1 555 010 1870" : undefined,
       bio: bios[userId],
       photo: u?.photo,
+      photos: userPhotos[userId],
     }
   }
 
@@ -626,8 +640,13 @@ export class DemoService implements TelegramService {
     if (c.kind === "private") {
       const uid = chatId === 10 ? ME : 2
       const p = await this.getUserProfile(uid, chatId)
-      return { ...p, title: c.title, photo: c.photo }
+      return { ...p, title: c.title, photo: c.photo ?? p.photo }
     }
+    const demoPhoto = (id: string, fileId: number, w: number, h: number, daysAgo: number): ProfilePhoto => ({
+      id,
+      addedDate: now() - daysAgo * 86_400,
+      media: { kind: "photo", file: remote(fileId), preview: pic(fileId, w, h), width: w, height: h },
+    })
     if (c.kind === "channel") {
       return {
         chatId,
@@ -647,12 +666,19 @@ export class DemoService implements TelegramService {
       { userId: 2, name: "Alice Morse", status: "online", role: "admin" },
       { userId: 3, name: "Bob", status: "last seen within a week" },
     ]
+    const groupPhotos: Record<number, ProfilePhoto[]> = {
+      15: [
+        demoPhoto("club-1", 902, 800, 500, 5),
+        demoPhoto("club-2", 904, 640, 480, 60),
+      ],
+    }
     return {
       chatId,
       title: c.title,
       kind: c.kind,
       subtitle: `${members.length} members`,
       photo: c.photo,
+      photos: groupPhotos[chatId],
       bio: chatId === 15 ? "Sharing terminal-rendered photos, videos and fractals." : "teletty design & engineering discussions.",
       memberCount: members.length,
       members,

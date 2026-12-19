@@ -21,6 +21,7 @@ import type {
   MessageContent,
   MessageOrigin,
   Photo,
+  ProfilePhoto,
   TelegramEvent,
   TextEntity,
   User,
@@ -348,6 +349,43 @@ export function mapFile(f: Td.file): FileInfo {
 export function mapPhoto(p: Td.chatPhotoInfo | Td.profilePhoto | undefined): Photo | undefined {
   if (!p) return undefined
   return p.minithumbnail ? { fileId: p.small.id, minithumbnail: p.minithumbnail.data } : { fileId: p.small.id }
+}
+
+/** Map a TDLib `chatPhoto` (with full `sizes` array and `added_date`) into a viewable `ProfilePhoto`. */
+export function mapProfilePhoto(p: Td.chatPhoto): ProfilePhoto | undefined {
+  if (!p.sizes.length) return undefined
+  const bySize = [...p.sizes].sort((a, b) => Math.max(a.width, a.height) - Math.max(b.width, b.height))
+  const largest = bySize.at(-1)!
+  const smallest = bySize[0]!
+  const preview: Picture | undefined =
+    bySize.length > 1
+      ? { file: remote(smallest.photo), width: smallest.width, height: smallest.height }
+      : undefined
+  const media: Media = {
+    kind: "photo",
+    file: remote(largest.photo),
+    preview,
+    width: largest.width,
+    height: largest.height,
+    minithumbnail: p.minithumbnail?.data,
+  }
+  return { id: p.id, addedDate: p.added_date, media }
+}
+
+/** Fallback single `ProfilePhoto` from a `chatPhotoInfo` / `profilePhoto` when full `chatPhoto` history isn't available. */
+export function mapFallbackProfilePhoto(p: Td.chatPhotoInfo | Td.profilePhoto): ProfilePhoto {
+  return {
+    id: `fallback-${p.big.id}`,
+    addedDate: 0,
+    media: {
+      kind: "photo",
+      file: remote(p.big),
+      preview: { file: remote(p.small), width: 160, height: 160 },
+      width: 640,
+      height: 640,
+      minithumbnail: p.minithumbnail?.data,
+    },
+  }
 }
 
 /** A file event for a photo that is already on disk, so avatars show without downloading. */

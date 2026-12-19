@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type * as Td from "tdlib-types"
-import { mapBotCommands, mapContent, mapFile, mapMessage, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
+import { mapBotCommands, mapContent, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
 
 test("auth states", () => {
   expect(translateUpdate({ _: "updateAuthorizationState", authorization_state: { _: "authorizationStateWaitOtherDeviceConfirmation", link: "tg://login?token=x" } })).toEqual([
@@ -245,4 +245,48 @@ test("chat permissions and member status map send-message permission", () => {
       basic_group: { id: 55, status: { _: "chatMemberStatusLeft" } } as Td.basicGroup,
     }),
   ).toEqual([{ type: "memberCanSend", scope: "basicGroup", id: 55, canSend: false }])
+})
+
+test("mapProfilePhoto picks largest size and keeps smallest as preview", () => {
+  const file = (id: number, size: number): Td.file => ({
+    _: "file",
+    id,
+    size,
+    expected_size: size,
+    local: { _: "localFile", path: "", can_be_downloaded: true, can_be_deleted: false, is_downloading_active: false, is_downloading_completed: false, download_offset: 0, downloaded_prefix_size: 0, downloaded_size: 0 },
+    remote: { _: "remoteFile", id: `r${id}`, unique_id: `u${id}`, is_uploading_active: false, is_uploading_completed: true, uploaded_size: size },
+  })
+  const mapped = mapProfilePhoto({
+    _: "chatPhoto",
+    id: "999",
+    added_date: 1700000000,
+    minithumbnail: { _: "minithumbnail", width: 16, height: 16, data: "AAAA" },
+    sizes: [
+      { _: "photoSize", type: "a", photo: file(10, 5000), width: 160, height: 160, progressive_sizes: [] },
+      { _: "photoSize", type: "c", photo: file(11, 45000), width: 640, height: 640, progressive_sizes: [] },
+    ],
+  })
+  expect(mapped).toEqual({
+    id: "999",
+    addedDate: 1700000000,
+    media: {
+      kind: "photo",
+      file: { id: 11, size: 45000 },
+      preview: { file: { id: 10, size: 5000 }, width: 160, height: 160 },
+      width: 640,
+      height: 640,
+      minithumbnail: "AAAA",
+    },
+  })
+
+  const fallback = mapFallbackProfilePhoto({
+    _: "chatPhotoInfo",
+    small: file(20, 4000),
+    big: file(21, 30000),
+    minithumbnail: { _: "minithumbnail", width: 16, height: 16, data: "BBBB" },
+    has_animation: false,
+    is_personal: false,
+  })
+  expect(fallback.media.file).toEqual({ id: 21, size: 30000 })
+  expect(fallback.media.preview?.file).toEqual({ id: 20, size: 4000 })
 })
