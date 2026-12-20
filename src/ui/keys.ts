@@ -23,6 +23,7 @@ export const commandSpecs = {
   "chat.next": { title: "Next chat", group: "Chats", keys: ["alt+down", "ctrl+tab"] },
   "chat.prev": { title: "Previous chat", group: "Chats", keys: ["alt+up", "ctrl+shift+tab"] },
   "chat.open": { title: "Open the chat (narrow window)", group: "Chats", keys: ["return"] },
+  "chat.latest": { title: "Jump to latest message", group: "Chats", keys: ["alt+shift+down", "alt+end"] },
   "chat.preview": { title: "Preview chat without marking read", group: "Chats", keys: ["alt+p"] },
   "chat.info": { title: "Chat info / profile", group: "Chats", keys: ["alt+shift+i"] },
   "chat.menu": { title: "Chat actions menu", group: "Chats", keys: ["alt+shift+m"] },

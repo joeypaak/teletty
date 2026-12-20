@@ -9,6 +9,7 @@ afterEach(async () => {
 })
 
 const chatArea = (frame: string, fromX = 35) => frame.split("\n").map((l) => l.slice(fromX)).join("\n")
+const sidebarArea = (frame: string, toX = 34) => frame.split("\n").map((l) => l.slice(0, toX)).join("\n")
 
 test("opening an unread group chat lands on the oldest unread message with an 'Unread messages' line and pages newer messages on scroll", async () => {
   const app = await renderApp({ width: 100, height: 24 })
@@ -159,4 +160,68 @@ test("opening an unread group chat while blurred lands on 'Unread messages' with
   setup.renderer.emit(CliRenderEvents.FOCUS)
   await setup.waitForFrame(() => app.store.tg.chats[12]!.unreadCount < initialUnread)
   expect(app.store.tg.chats[12]!.unreadCount).toBeGreaterThan(40)
+})
+
+test("clicking the active chat again in the chat list jumps to the latest message from a detached unread window", async () => {
+  const app = await renderApp({ width: 100, height: 24 })
+  setup = app.setup
+
+  app.demo.setUnread(12, 140)
+  await setup.flush()
+
+  // First click opens the unread group chat at its oldest unread message.
+  const firstClick = locate(sidebarArea(setup.captureCharFrame()), "teletty dev")
+  await setup.mockMouse.click(firstClick.x + 1, firstClick.y)
+  await setup.waitForFrame((f) => chatArea(f).includes("Unread messages") && chatArea(f).includes("#42 "))
+  expect(app.store.actions.isDetached(12)).toBe(true)
+  expect(chatArea(setup.captureCharFrame())).not.toContain("TDLib baseline is in.")
+
+  // Clicking the active chat again jumps straight to the newest message, re-attaches, and marks read.
+  const secondClick = locate(sidebarArea(setup.captureCharFrame()), "teletty dev")
+  await setup.mockMouse.click(secondClick.x + 1, secondClick.y)
+  const frame = await setup.waitForFrame(
+    (f) => chatArea(f).includes("TDLib baseline is in.") && app.store.tg.chats[12]!.unreadCount === 0,
+  )
+  expect(app.store.actions.isDetached(12)).toBe(false)
+  expect(chatArea(frame)).not.toContain("Unread messages")
+})
+
+test("clicking the active chat again when scrolled up jumps to the latest message while keeping composer text", async () => {
+  const app = await renderApp({ width: 100, height: 24 })
+  setup = app.setup
+
+  await app.store.actions.selectChat(12)
+  await setup.waitForFrame((f) => chatArea(f).includes("TDLib baseline is in."))
+
+  // Type a draft and scroll far up into older history.
+  await setup.mockInput.typeText("work in progress")
+  await setup.waitForFrame((f) => chatArea(f).includes("work in progress"))
+  for (let i = 0; i < 60 && chatArea(setup.captureCharFrame()).includes("TDLib baseline is in."); i++) {
+    await setup.mockMouse.scroll(60, 12, "up")
+    await setup.renderOnce()
+  }
+  expect(chatArea(setup.captureCharFrame())).not.toContain("TDLib baseline is in.")
+
+  // Clicking the already-open chat row jumps back to the bottom without discarding the typed draft.
+  const row = locate(sidebarArea(setup.captureCharFrame()), "teletty dev")
+  await setup.mockMouse.click(row.x + 1, row.y)
+  const frame = await setup.waitForFrame((f) => chatArea(f).includes("TDLib baseline is in."))
+  expect(chatArea(frame)).toContain("work in progress")
+})
+
+test("Alt+Shift+Down jumps to the latest message as the keyboard path", async () => {
+  const app = await renderApp({ width: 100, height: 24 })
+  setup = app.setup
+
+  app.demo.setUnread(12, 140)
+  await setup.flush()
+  await app.store.actions.selectChat(12)
+  await setup.waitForFrame((f) => chatArea(f).includes("Unread messages") && chatArea(f).includes("#42 "))
+  expect(app.store.actions.isDetached(12)).toBe(true)
+
+  setup.mockInput.pressKey("ARROW_DOWN", { meta: true, shift: true })
+  await setup.waitForFrame(
+    (f) => chatArea(f).includes("TDLib baseline is in.") && app.store.tg.chats[12]!.unreadCount === 0,
+  )
+  expect(app.store.actions.isDetached(12)).toBe(false)
 })

@@ -15,7 +15,7 @@ export interface ViewState {
    * messages on screen are marked read. Undefined when opened with no unread messages.
    */
   unreadAfterId?: MessageId
-  /** Incremented after sending in the active chat so the view scrolls to the newest message once laid out. */
+  /** Incremented when an action (e.g. sending or clicking the active chat again) should jump to the newest message once laid out. */
   scrollToBottom?: number
 }
 
@@ -42,7 +42,7 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
   // Requests in flight, so scrolling doesn't fire the same page twice.
   const loadingLists = new Set<string>()
   const loadingHistory = new Map<string, Promise<void>>()
-  const loadingChat = new Set<string>()
+  const loadingChat = new Map<string, Promise<void>>()
   const historyKey = (id: number) => view.topicId ? messageKey(id, view.topicId) : String(id)
   // Messages already reported to TDLib's viewMessages while a chat/topic stays open.
   const viewed = new Map<string, Set<MessageId>>()
@@ -149,7 +149,9 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       const chat = tg.chats[chatId]
       const unreadAfterId = chat && !chat.isForum && chat.unreadCount > 0 ? chat.lastReadInboxId : undefined
       const key = String(chatId)
-      if (!chat?.isForum) loadingChat.add(key)
+      let done!: () => void
+      const opening = new Promise<void>((resolve) => { done = resolve })
+      if (!chat?.isForum) loadingChat.set(key, opening)
       batch(() => {
         setView("topicId", undefined)
         setView("selectedChatId", chatId)
@@ -165,7 +167,8 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
         else if (unreadAfterId !== undefined) await actions.loadAroundUnread(chatId, unreadAfterId)
         else await actions.loadOlder(chatId, !!tg.messages[chatId])
       } finally {
-        loadingChat.delete(key)
+        if (loadingChat.get(key) === opening) loadingChat.delete(key)
+        done()
       }
     },
 
@@ -182,7 +185,9 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       const topic = id === undefined ? undefined : tg.topics[chatId]?.find((t) => t.id === id)
       const unreadAfterId = topic && topic.unread > 0 ? (topic.lastReadInboxId ?? 0) : undefined
       const key = id !== undefined ? messageKey(chatId, id) : undefined
-      if (key) loadingChat.add(key)
+      let done!: () => void
+      const opening = new Promise<void>((resolve) => { done = resolve })
+      if (key) loadingChat.set(key, opening)
       batch(() => {
         setView("topicId", id)
         setView("unreadAfterId", unreadAfterId)
@@ -192,8 +197,28 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
         else if (unreadAfterId !== undefined) await actions.loadAroundUnread(chatId, unreadAfterId, id)
         else await actions.loadOlder(chatId, true)
       } finally {
-        if (key) loadingChat.delete(key)
+        if (key && loadingChat.get(key) === opening) loadingChat.delete(key)
+        done()
       }
+    },
+
+    /** Jump the open chat (or forum topic) to its latest message, re-attaching if viewing an older unread window. */
+    async jumpToLatest() {
+      const chatId = view.selectedChatId
+      if (chatId === undefined) return
+      const topicId = view.topicId
+      if (tg.chats[chatId]?.isForum && topicId === undefined) return
+      const key = historyKey(chatId)
+      const opening = loadingChat.get(key)
+      if (opening) await opening
+      const pending = loadingHistory.get(key)
+      if (pending) await pending
+      if (view.selectedChatId !== chatId || view.topicId !== topicId) return
+      if (tg.historyDetached[key]) {
+        setView("unreadAfterId", undefined)
+        await actions.loadOlder(chatId, true)
+      }
+      if (view.selectedChatId === chatId && view.topicId === topicId) setView("scrollToBottom", (n) => (n ?? 0) + 1)
     },
 
     activeMessages(): Message[] {

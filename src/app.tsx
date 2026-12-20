@@ -135,7 +135,16 @@ function App(props: AppProps) {
   // Narrow windows show one screen at a time: the chat list, or an open chat with "←" back.
   const narrow = () => dims().width < props.config.layout.narrowBreakpoint
   const [chatOpen, setChatOpen] = createSignal(false)
+  const jumpToLatest = () => {
+    compose.select(undefined)
+    void actions.jumpToLatest()
+  }
   const openChat = (chatId: number) => {
+    if (store.view.selectedChatId === chatId) {
+      if (narrow() && !chatOpen()) setChatOpen(true)
+      else jumpToLatest()
+      return
+    }
     void actions.selectChat(chatId)
     if (narrow()) setChatOpen(true)
   }
@@ -938,7 +947,7 @@ function App(props: AppProps) {
       if (chatShown) names.push("search.chat")
       if (chatShown && (!tg.chats[store.view.selectedChatId!]?.isForum || store.view.topicId)) {
         const writable = canSendCurrent()
-        names.push("message.selectPrev", "message.selectNext")
+        names.push("chat.latest", "message.selectPrev", "message.selectNext")
         if (writable) names.push("message.attach", "message.paste", "message.pasteImage")
         if (compose.state.selected !== undefined) {
           names.push("message.menu", "message.edit", "message.forward", "message.copy", "message.open", "message.delete")
@@ -998,6 +1007,7 @@ function App(props: AppProps) {
         { name: "message.paste", run: () => void pasteFromClipboard() },
         { name: "message.pasteImage", run: () => void pasteClipboardImage() },
         { name: "chat.open", run: () => setChatOpen(true) },
+        { name: "chat.latest", run: jumpToLatest },
         { name: "chat.preview", run: () => { const c = store.view.selectedChatId !== undefined ? tg.chats[store.view.selectedChatId] : undefined; if (c) openChatPreview(c) } },
         { name: "chat.info", run: () => { if (store.view.selectedChatId !== undefined) openProfile({ chatId: store.view.selectedChatId }) } },
         { name: "chat.menu", run: () => { const c = store.view.selectedChatId !== undefined ? tg.chats[store.view.selectedChatId] : undefined; if (c) openChatMenu(c) } },

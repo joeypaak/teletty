@@ -220,13 +220,17 @@ export function ChatView(props: ChatViewProps) {
       { defer: true },
     ),
   )
-  // Sending a message jumps to the bottom once the new (or re-attached) messages have laid out.
+  // Sending or jumping to latest scrolls to the bottom once laid out, then marks visible messages read.
   createEffect(
     on(
       () => view.scrollToBottom,
       () => {
         pendingUnreadKey = undefined
-        scroll?.afterLayout(() => scroll?.scrollTo(Infinity))
+        scroll?.afterLayout(() => {
+          if (!scroll || scroll.isDestroyed) return
+          scroll.scrollTo(Infinity)
+          scroll.afterLayout(check)
+        })
       },
       { defer: true },
     ),
