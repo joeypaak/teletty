@@ -201,9 +201,12 @@ export function ChatView(props: ChatViewProps) {
     onOpenSender: props.onOpenSender,
     onCancelDownload: (id: number) => void actions.cancelDownload(id),
   })
-  // New messages, another chat, or the window coming back into focus: look again once laid out.
+  // New messages, server IDs after send, another chat/topic, or the window coming back into focus: look again once laid out.
   createEffect(
-    on([() => messages().length, () => view.selectedChatId, () => props.windowFocused], () => scroll?.afterLayout(check)),
+    on(
+      [() => messages().length, () => messages().at(-1)?.id, () => view.selectedChatId, () => view.topicId, () => props.windowFocused],
+      () => scroll?.afterLayout(check),
+    ),
   )
 
   /** Key hints under the message box, dropping the least important ones when the window is narrow. */

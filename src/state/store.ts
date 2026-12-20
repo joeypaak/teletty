@@ -33,15 +33,23 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
   const loadingLists = new Set<string>()
   const loadingHistory = new Map<string, Promise<void>>()
   const historyKey = (id: number) => view.topicId ? messageKey(id, view.topicId) : String(id)
-  // Highest message id already reported as viewed, per chat.
-  const viewedUpTo = new Map<string, MessageId>()
+  // Messages already reported to TDLib's viewMessages while a chat/topic stays open.
+  const viewed = new Map<string, Set<MessageId>>()
+  const openPromises = new Map<ChatId, Promise<void>>()
   const fetching = new Set<string>()
+
+  const clearViewed = (chatId: ChatId) => {
+    const prefix = `${chatId}:`
+    viewed.delete(String(chatId))
+    for (const key of viewed.keys()) if (key.startsWith(prefix)) viewed.delete(key)
+  }
 
   const resetSession = () => {
     requested.clear()
     loadingLists.clear()
     loadingHistory.clear()
-    viewedUpTo.clear()
+    viewed.clear()
+    openPromises.clear()
     fetching.clear()
     batch(() => {
       setTg(reconcile({ ...initialTelegramState(), auth: tg.auth, connection: tg.connection, errors: [...tg.errors] }))
@@ -122,15 +130,21 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
     async selectChat(chatId: ChatId) {
       const previous = view.selectedChatId
       if (previous === chatId) return
+      if (previous !== undefined) {
+        clearViewed(previous)
+        openPromises.delete(previous)
+      }
       batch(() => {
         setView("topicId", undefined)
         setView("selectedChatId", chatId)
       })
       if (previous !== undefined) void attempt("close chat", () => telegram.closeChat(previous))
-      await attempt("open chat", () => telegram.openChat(chatId))
+      const open = attempt("open chat", () => telegram.openChat(chatId))
+      openPromises.set(chatId, open)
+      await open
       if (view.selectedChatId !== chatId) return
       if (tg.chats[chatId]?.isForum) await actions.refreshTopics(chatId)
-      else if (!tg.messages[chatId]) await actions.loadOlder(chatId)
+      else await actions.loadOlder(chatId, !!tg.messages[chatId])
     },
 
     async refreshTopics(chatId: number) {
@@ -142,6 +156,7 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
     async selectTopic(id?: number) {
       const chatId = view.selectedChatId
       if (chatId === undefined) return
+      clearViewed(chatId)
       setView("topicId", id)
       if (id === undefined) await actions.refreshTopics(chatId)
       else await actions.loadOlder(chatId, true)
@@ -192,8 +207,9 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       try { return await telegram.reactions(m) } catch { return [] }
     },
     react(m: Message, emoji: string) {
-      const chosen = findMessage(tg, m.chatId, m.id)?.reactions?.some(r => r.emoji === emoji && r.chosen)
-      return attempt("change reaction", () => telegram.react(m, emoji, !!chosen))
+      const current = findMessage(tg, m.chatId, m.id) ?? m
+      const chosen = current.reactions?.some(r => r.emoji === emoji && r.chosen)
+      return attempt("change reaction", () => telegram.react(current, emoji, !!chosen))
     },
     vote: (m: Message, ids: number[]) => attempt("vote", () => telegram.vote(m, ids)),
     async callback(m: Message, data: string) {
@@ -204,18 +220,30 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       try { return await telegram.searchMessages(query, chatId, offset) }
       catch { return undefined }
     },
-    /** Report messages on screen. Only unread incoming ones are sent, each once. */
+    /**
+     * Report visible non-pending messages to TDLib (each once per open chat/topic).
+     * TDLib requires `viewMessages` on already-read and outgoing messages too: in groups
+     * and channels it only polls reactions and view counts for recently viewed messages.
+     */
     markViewed(chatId: ChatId, messageIds: MessageId[]) {
       const chat = tg.chats[chatId]
       if (!chat) return
       const topicId = view.topicId
+      if (chat.isForum && topicId === undefined) return
+      const list = tg.messages[chatId]
+      if (!list) return
       const key = historyKey(chatId)
-      const read = topicId ? tg.topics[chatId]?.find(t => t.id === topicId)?.lastReadInboxId : chat.lastReadInboxId
-      const after = Math.max(read ?? 0, viewedUpTo.get(key) ?? 0)
-      const fresh = messageIds.filter((id) => id > after && tg.messages[chatId]?.some((m) => m.id === id && !m.outgoing && !m.pending))
+      let seen = viewed.get(key)
+      const fresh = messageIds.filter((id) => !seen?.has(id) && list.some((m) => m.id === id && !m.pending && !m.failed))
       if (fresh.length === 0) return
-      viewedUpTo.set(key, Math.max(...fresh))
-      void attempt("mark messages as read", () => telegram.viewMessages(chatId, fresh, topicId))
+      if (!seen) viewed.set(key, (seen = new Set()))
+      for (const id of fresh) seen.add(id)
+      const pendingOpen = openPromises.get(chatId)
+      void attempt("mark messages as read", async () => {
+        if (pendingOpen) await pendingOpen
+        if (view.selectedChatId !== chatId || view.topicId !== topicId) return
+        await telegram.viewMessages(chatId, fresh, topicId)
+      })
     },
 
     moveSelection(delta: number) {

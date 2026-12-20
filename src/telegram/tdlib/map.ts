@@ -238,6 +238,22 @@ export function mapReactions(info?: Td.messageInteractionInfo): Reaction[] {
     ? [{ emoji: r.type.emoji, count: r.total_count, chosen: r.is_chosen }] : [])
 }
 
+/** Optimistically apply a confirmed emoji reaction toggle when TDLib hides group reactions behind a stale generation. */
+export function patchReactions(current: readonly Reaction[], emoji: string, remove: boolean): Reaction[] {
+  const existing = current.find((r) => r.emoji === emoji)
+  if (remove) {
+    if (!existing || !existing.chosen) return [...current]
+    return current.flatMap((r) =>
+      r.emoji !== emoji ? [r] : r.count > 1 ? [{ ...r, count: r.count - 1, chosen: false }] : [],
+    )
+  }
+  if (existing) {
+    if (existing.chosen) return [...current]
+    return current.map((r) => (r.emoji === emoji ? { ...r, count: r.count + 1, chosen: true } : r))
+  }
+  return [...current, { emoji, count: 1, chosen: true }]
+}
+
 /** Ephemeral commands need a different send path; never suggest them as ordinary messages. */
 export function mapBotCommands(commands: Td.botCommand[], username?: string) {
   return commands.filter(c => !c.is_ephemeral).map(c => ({

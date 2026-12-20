@@ -167,3 +167,51 @@ test("reaction grid reflows and scrolls to the focused row in a small terminal",
   s.mockInput.pressArrow("down")
   await s.waitForFrame(f => f.includes("💯") && f.includes("Hundred"))
 })
+
+test("group chats report visible already-read messages to viewMessages and refresh history on reopen", async () => {
+  const app = await renderApp({ width: 110, height: 34 })
+  s = app.setup
+  const viewedCalls: { chatId: number; ids: number[] }[] = []
+  const origView = app.demo.viewMessages.bind(app.demo)
+  app.demo.viewMessages = async (chatId, messageIds) => {
+    viewedCalls.push({ chatId, ids: [...messageIds] })
+    return origView(chatId, messageIds)
+  }
+
+  // Open already-read supergroup (teletty dev, chat 12): viewMessages still runs for visible messages so TDLib syncs reactions.
+  await app.store.actions.selectChat(12)
+  await s.waitForFrame((f) => f.includes("TDLib baseline is in."))
+  await s.waitForFrame(() => viewedCalls.some((c) => c.chatId === 12 && c.ids.includes(221)))
+
+  // Switch away and come back: history refreshes from backend (restoring TDLib's is_update_sent after cache unload) and viewMessages runs again.
+  let historyCalls = 0
+  const origHistory = app.demo.getHistory.bind(app.demo)
+  app.demo.getHistory = async (chatId, from, limit, topicId) => {
+    if (chatId === 12) historyCalls++
+    return origHistory(chatId, from, limit, topicId)
+  }
+  await app.store.actions.selectChat(10)
+  await s.waitForFrame((f) => f.includes("Note to self"))
+  const beforeReopen = viewedCalls.filter((c) => c.chatId === 12).length
+  await app.store.actions.selectChat(12)
+  await s.waitForFrame(() => historyCalls >= 1 && viewedCalls.filter((c) => c.chatId === 12).length > beforeReopen)
+})
+
+test("reacting to any tile of an album targets the album lead message and shows the chip", async () => {
+  const app = await renderApp({ width: 110, height: 70, prefs: { messageLayout: "bubbles", images: "cards" } })
+  s = app.setup
+  await app.store.actions.selectChat(15) // Photo club (supergroup)
+  const frame = await s.waitForFrame((f) => f.includes("Three wallpaper ideas") && f.includes("Guess the colors."))
+  // Find the second "Photo" card inside the album (message 302) and right-click it.
+  const lines = frame.split("\n")
+  const captionY = lines.findIndex((l) => l.includes("Three wallpaper ideas"))
+  const photoYs = lines.map((l, y) => (y < captionY && l.indexOf("Photo", 35) >= 0 ? y : -1)).filter((y) => y >= 0)
+  const secondTileY = photoYs.at(-2)!
+  const secondTileX = lines[secondTileY]!.indexOf("Photo", 35)
+  await s.mockMouse.click(secondTileX, secondTileY, 2)
+  await s.waitForFrame((f) => f.includes("More…"))
+  await click("👍")
+  await s.waitForFrame((f) => f.includes("👍 1"))
+  expect(app.store.tg.messages[15]?.find((m) => m.id === 301)?.reactions).toEqual([{ emoji: "👍", count: 1, chosen: true }])
+  expect(app.store.tg.messages[15]?.find((m) => m.id === 302)?.reactions).toBeUndefined()
+})

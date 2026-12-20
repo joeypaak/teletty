@@ -470,15 +470,22 @@ function App(props: AppProps) {
     return items
   }
 
+  /** TDLib attaches album reactions to the album's first message; tiles 2+ render no separate chip row. */
+  const reactionTarget = (m: Message): Message => {
+    if (!m.albumId) return m
+    return tg.messages[m.chatId]?.find((x) => x.albumId === m.albumId) ?? m
+  }
+
   /** The message menu, at the mouse (right-click) or centered (keyboard). */
   const openMessageMenu = async (m: Message, at?: { x: number; y: number }) => {
     if (ui.hasOverlay()) return
     compose.select(m.id)
-    const [can, available] = await Promise.all([actions.messageActions(m.chatId, m.id), actions.reactions(m)])
+    const target = reactionTarget(m)
+    const [can, available] = await Promise.all([actions.messageActions(m.chatId, m.id), actions.reactions(target)])
     if (ui.hasOverlay() || store.view.selectedChatId !== m.chatId || compose.state.selected !== m.id) return
-    const emojis = [...new Set([...available, ...(m.reactions ?? []).filter(r => r.chosen).map(r => r.emoji)])]
+    const emojis = [...new Set([...available, ...(target.reactions ?? []).filter(r => r.chosen).map(r => r.emoji)])]
     const items = messageItems(m, can)
-    if (emojis.length) items.push({ label: "React…", run: () => pickReaction(m, emojis) })
+    if (emojis.length) items.push({ label: "React…", run: () => pickReaction(target, emojis) })
     let close = () => {}
     close = ui.openOverlay({
       placement: at ?? "center",
@@ -486,7 +493,7 @@ function App(props: AppProps) {
       width: 34,
       render: () => (
         <box>
-          <QuickReactions emojis={emojis} choose={emoji => { close(); void actions.react(m, emoji) }} more={() => { close(); pickReaction(m, emojis) }} />
+          <QuickReactions emojis={emojis} choose={emoji => { close(); void actions.react(target, emoji) }} more={() => { close(); pickReaction(target, emojis) }} />
           <Menu items={items} width={at ? 30 : undefined} onClose={() => close()} />
         </box>
       ),

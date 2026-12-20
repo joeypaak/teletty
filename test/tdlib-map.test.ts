@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type * as Td from "tdlib-types"
-import { mapBotCommands, mapChat, mapContent, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
+import { mapBotCommands, mapChat, mapContent, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, patchReactions, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
 
 test("auth states", () => {
   expect(translateUpdate({ _: "updateAuthorizationState", authorization_state: { _: "authorizationStateWaitOtherDeviceConfirmation", link: "tg://login?token=x" } })).toEqual([
@@ -334,4 +334,12 @@ test("read outbox updates and chat mapping track outgoing read state", () => {
       patch: { lastReadInboxId: 400, lastReadOutboxId: 410, draft: undefined },
     },
   ])
+})
+
+test("patchReactions toggles emoji counts cleanly as a fallback", () => {
+  expect(patchReactions([], "👍", false)).toEqual([{ emoji: "👍", count: 1, chosen: true }])
+  expect(patchReactions([{ emoji: "👍", count: 2, chosen: false }], "👍", false)).toEqual([{ emoji: "👍", count: 3, chosen: true }])
+  expect(patchReactions([{ emoji: "👍", count: 3, chosen: true }], "👍", false)).toEqual([{ emoji: "👍", count: 3, chosen: true }])
+  expect(patchReactions([{ emoji: "👍", count: 3, chosen: true }], "👍", true)).toEqual([{ emoji: "👍", count: 2, chosen: false }])
+  expect(patchReactions([{ emoji: "👍", count: 1, chosen: true }, { emoji: "🔥", count: 2, chosen: false }], "👍", true)).toEqual([{ emoji: "🔥", count: 2, chosen: false }])
 })

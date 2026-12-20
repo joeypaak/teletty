@@ -6,9 +6,9 @@ import * as tdl from "tdl"
 import type * as Td from "tdlib-types"
 import { getTdjson } from "prebuilt-tdlib"
 import type { Logger } from "../../log"
-import type { Topic, ChatId, ChatListRef, ChatProfile, FormattedText, Message, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, SharedMediaTab, TelegramEvent, TelegramService } from "../types"
+import type { Topic, ChatId, ChatListRef, ChatProfile, FormattedText, Message, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, Reaction, SharedMediaTab, TelegramEvent, TelegramService } from "../types"
 import { toMarkdown } from "../text"
-import { mapBotCommands, mapDraft, mapActions, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, mapUser, toTdChatList, translateUpdate } from "./map"
+import { mapBotCommands, mapDraft, mapActions, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, mapReactions, mapUser, patchReactions, toTdChatList, translateUpdate } from "./map"
 
 export interface TdlibOptions {
   apiId: number
@@ -233,6 +233,44 @@ export class TdlibService implements TelegramService {
     const params = { chat_id: m.chatId, message_id: m.id, reaction_type: { _: "reactionTypeEmoji" as const, emoji } }
     if (remove) await this.td.invoke({ _: "removeMessageReaction", ...params })
     else await this.td.invoke({ _: "addMessageReaction", ...params, update_recent_reactions: true })
+    await this.syncMessageReactions(m, emoji, remove)
+  }
+
+  /**
+   * Re-read the message after toggling a reaction. TDLib suppresses `updateMessageInteractionInfo`
+   * if the message was unloaded from memory (`!is_update_sent`), and can return empty reactions in
+   * groups/supergroups when `available_reactions_generation` hasn't been synced via `viewMessages`.
+   */
+  private async syncMessageReactions(m: Message, emoji: string, remove: boolean) {
+    let reactions: Reaction[]
+    try {
+      const fresh = await this.td.invoke({ _: "getMessage", chat_id: m.chatId, message_id: m.id })
+      reactions = mapReactions(fresh.interaction_info)
+    } catch {
+      return
+    }
+    const reflected = remove
+      ? !reactions.some((r) => r.emoji === emoji && r.chosen)
+      : reactions.some((r) => r.emoji === emoji && r.chosen)
+    if (reflected) {
+      this.emit({ type: "reactions", chatId: m.chatId, messageId: m.id, reactions })
+      return
+    }
+    this.emit({
+      type: "reactions",
+      chatId: m.chatId,
+      messageId: m.id,
+      reactions: patchReactions(reactions.length ? reactions : (m.reactions ?? []), emoji, remove),
+    })
+    void this.td
+      .invoke({
+        _: "viewMessages",
+        chat_id: m.chatId,
+        message_ids: [m.id],
+        source: m.topicId ? { _: "messageSourceForumTopicHistory" } : { _: "messageSourceChatHistory" },
+        force_read: false,
+      })
+      .catch(() => {})
   }
 
   async vote(m: Message, options: number[]) {
