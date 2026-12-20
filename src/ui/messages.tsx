@@ -23,6 +23,10 @@ export interface MessagesProps {
   width: number
   avatars: AvatarDisplay
   selected?: MessageId
+  /** Id of the oldest unread message: renders an "Unread messages" line right above it. */
+  unreadId?: MessageId
+  /** Lets the chat view scroll the "Unread messages" line to the top of the viewport. */
+  registerUnread?: (node: Renderable | undefined, prev?: Renderable) => void
   revealed: (id: MessageId) => boolean
   register?: RegisterNode
   onReveal: (id: MessageId) => void
@@ -217,6 +221,31 @@ function SenderAvatar(props: { m: Message; tg: TelegramState; show: boolean; dis
   )
 }
 
+/** Horizontal divider placed right above the oldest unread message when opening an unread chat. */
+function UnreadDivider(props: { width: number; register?: (node: Renderable | undefined, prev?: Renderable) => void }) {
+  const theme = useTheme()
+  const label = " Unread messages "
+  const side = () => Math.max(0, Math.floor((props.width - label.length) / 2))
+  const right = () => Math.max(0, props.width - label.length - side())
+  let el: Renderable | undefined
+  onCleanup(() => props.register?.(undefined, el))
+  return (
+    <box
+      ref={(node: Renderable) => {
+        el = node
+        props.register?.(node)
+      }}
+      flexDirection="row"
+      marginTop={1}
+      flexShrink={0}
+    >
+      <text fg={theme().divider} wrapMode="none">{"─".repeat(side())}</text>
+      <text fg={theme().accent} wrapMode="none">{label}</text>
+      <text fg={theme().divider} wrapMode="none">{"─".repeat(right())}</text>
+    </box>
+  )
+}
+
 /**
  * Classic layout: messages left-aligned with an accent bar (yours in blue). A sender's
  * consecutive messages form one block: only the first has the name and time, with the
@@ -233,7 +262,8 @@ export function MessageList(props: MessagesProps) {
         const prev = () => props.messages[i() - 1]
         const album = () => albumAt(props.messages, i())
         const w = wire(m, props, album)
-        const first = () => !continues(prev(), m)
+        const isFirstUnread = () => props.unreadId === m.id
+        const first = () => isFirstUnread() || !continues(prev(), m)
         const info = () => messageStatus(props.tg, props.chat, m, false, album())
         const receiptChanged = () => {
           if (first()) return false
@@ -246,6 +276,9 @@ export function MessageList(props: MessagesProps) {
         const textWidth = () => props.width - 3 - (withAvatars() ? AVATAR.width + 1 : 0)
         return (
           <Show when={album()?.length !== 0}>
+          <Show when={isFirstUnread()}>
+            <UnreadDivider width={props.width} register={props.registerUnread} />
+          </Show>
           <box ref={w.ref} onMouseDown={w.onMouseDown} flexDirection="row" gap={1} flexShrink={0} marginTop={first() ? 1 : 0}>
             <Show when={withAvatars()}>
               <SenderAvatar m={m} tg={props.tg} show={first()} display={props.avatars} onNeedFile={props.onNeedFile} onClick={props.onOpenSender ? () => props.onOpenSender?.(m.sender) : undefined} />
@@ -335,11 +368,12 @@ export function MessageBubbles(props: MessagesProps) {
       {(m, i) => {
         const album = () => albumAt(props.messages, i())
         const w = wire(m, props, album)
-        const first = () => !continues(props.messages[i() - 1], m)
+        const isFirstUnread = () => props.unreadId === m.id
+        const first = () => isFirstUnread() || !continues(props.messages[i() - 1], m)
         const last = () => {
           // The message after the album, if this starts one.
           const next = props.messages[i() + Math.max(1, album()?.length ?? 1)]
-          return !next || !continues(m, next)
+          return !next || props.unreadId === next.id || !continues(m, next)
         }
         const showName = () => isGroup(props.chat) && !m.outgoing && first()
         const info = () => messageStatus(props.tg, props.chat, m, true, album())
@@ -349,6 +383,9 @@ export function MessageBubbles(props: MessagesProps) {
         const Time = () => <StatusText status={info().status} baseColor={theme().muted} flexShrink={0} />
         return (
           <Show when={album()?.length !== 0}>
+          <Show when={isFirstUnread()}>
+            <UnreadDivider width={props.width} register={props.registerUnread} />
+          </Show>
           <box
             ref={w.ref}
             onMouseDown={w.onMouseDown}

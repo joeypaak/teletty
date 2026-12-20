@@ -351,9 +351,42 @@ export class DemoService implements TelegramService {
     return older.slice(-limit)
   }
 
-  async viewMessages(chatId: ChatId, messageIds: MessageId[]) {
+  async getHistoryNewer(chatId: ChatId, afterMessageId: MessageId, limit: number, topicId?: number) {
+    const all = (this.history.get(chatId) ?? []).filter((m) => !topicId || m.topicId === topicId)
+    const newer = all.filter((m) => m.id > afterMessageId)
+    return { messages: newer.slice(0, limit), reachedEnd: newer.length <= limit }
+  }
+
+  /** Demo/tests: mark incoming messages after `lastReadInboxId` as unread in a chat or forum topic. */
+  setUnread(chatId: ChatId, lastReadInboxId: MessageId, topicId?: number) {
+    const c = this.chats.find((x) => x.id === chatId)
+    if (!c) return
+    if (topicId !== undefined) {
+      const topic = this.forum.find((t) => t.id === topicId)
+      if (!topic) return
+      topic.lastReadInboxId = lastReadInboxId
+      topic.unread = (this.history.get(chatId) ?? []).filter((m) => m.topicId === topicId && !m.outgoing && m.id > lastReadInboxId).length
+      this.emit({ type: "topicPatch", chatId, topicId, patch: { lastReadInboxId: topic.lastReadInboxId, unread: topic.unread } })
+      return
+    }
+    c.lastReadInboxId = lastReadInboxId
+    c.unreadCount = this.unreadIn(c)
+    this.emit({ type: "chatPatch", chatId, patch: { lastReadInboxId: c.lastReadInboxId, unreadCount: c.unreadCount } })
+    this.emitUnreadChats()
+  }
+
+  async viewMessages(chatId: ChatId, messageIds: MessageId[], topicId?: number) {
     const c = this.chats.find((x) => x.id === chatId)
     if (!c || messageIds.length === 0) return
+    if (topicId !== undefined) {
+      const topic = this.forum.find((t) => t.id === topicId)
+      if (topic) {
+        topic.lastReadInboxId = Math.max(topic.lastReadInboxId ?? 0, ...messageIds)
+        topic.unread = (this.history.get(chatId) ?? []).filter((m) => m.topicId === topicId && !m.outgoing && m.id > topic.lastReadInboxId!).length
+        this.emit({ type: "topicPatch", chatId, topicId, patch: { lastReadInboxId: topic.lastReadInboxId, unread: topic.unread } })
+      }
+      return
+    }
     c.lastReadInboxId = Math.max(c.lastReadInboxId, ...messageIds)
     c.unreadCount = this.unreadIn(c)
     this.emit({ type: "chatPatch", chatId, patch: { unreadCount: c.unreadCount, lastReadInboxId: c.lastReadInboxId } })

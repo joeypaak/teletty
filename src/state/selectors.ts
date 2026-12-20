@@ -100,6 +100,29 @@ export function messagePreview(m: Message): string {
   return previewText({ lastMessage: m } as Chat)
 }
 
+/**
+ * Id of the oldest unread incoming message after `unreadAfterId`, or undefined if none.
+ * For albums, returns the album's first message so the divider renders on the visible box.
+ */
+export function firstUnreadMessageId(
+  messages: readonly Message[],
+  unreadAfterId: number | undefined,
+  atStart = true,
+): number | undefined {
+  if (unreadAfterId === undefined || messages.length === 0) return undefined
+  // Don't label the first message of a newer slice as the oldest unread when older messages
+  // at or before `unreadAfterId` haven't been loaded yet.
+  if (unreadAfterId > 0 && !atStart && messages[0]!.id > unreadAfterId) return undefined
+  const i = messages.findIndex((m) => !m.outgoing && !m.pending && m.id > unreadAfterId)
+  if (i < 0) return undefined
+  const m = messages[i]!
+  if (!m.albumId) return m.id
+  for (let k = i; k >= 0; k--) {
+    if (messages[k]!.albumId !== m.albumId) return messages[k + 1]!.id
+  }
+  return messages[0]!.id
+}
+
 /** Whether `chat` is the user's own Saved Messages chat. */
 export function isSelfChat(state: TelegramState, chat: Chat): boolean {
   if (state.meId === undefined || chat.kind !== "private") return false

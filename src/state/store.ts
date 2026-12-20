@@ -9,9 +9,19 @@ export interface ViewState {
   list: ChatListRef
   selectedChatId?: ChatId
   topicId?: number
+  /**
+   * Snapshot of `lastReadInboxId` when the current chat/topic opened while unread.
+   * Keeps the "Unread messages" line anchored above the oldest unread message as
+   * messages on screen are marked read. Undefined when opened with no unread messages.
+   */
+  unreadAfterId?: MessageId
+  /** Incremented after sending in the active chat so the view scrolls to the newest message once laid out. */
+  scrollToBottom?: number
 }
 
 const HISTORY_PAGE = 50
+const UNREAD_FORWARD = 35
+const UNREAD_CONTEXT = HISTORY_PAGE - UNREAD_FORWARD
 const CHAT_PAGE = 100
 
 const describe = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -32,6 +42,7 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
   // Requests in flight, so scrolling doesn't fire the same page twice.
   const loadingLists = new Set<string>()
   const loadingHistory = new Map<string, Promise<void>>()
+  const loadingChat = new Set<string>()
   const historyKey = (id: number) => view.topicId ? messageKey(id, view.topicId) : String(id)
   // Messages already reported to TDLib's viewMessages while a chat/topic stays open.
   const viewed = new Map<string, Set<MessageId>>()
@@ -48,6 +59,7 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
     requested.clear()
     loadingLists.clear()
     loadingHistory.clear()
+    loadingChat.clear()
     viewed.clear()
     openPromises.clear()
     fetching.clear()
@@ -134,17 +146,27 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
         clearViewed(previous)
         openPromises.delete(previous)
       }
+      const chat = tg.chats[chatId]
+      const unreadAfterId = chat && !chat.isForum && chat.unreadCount > 0 ? chat.lastReadInboxId : undefined
+      const key = String(chatId)
+      if (!chat?.isForum) loadingChat.add(key)
       batch(() => {
         setView("topicId", undefined)
         setView("selectedChatId", chatId)
+        setView("unreadAfterId", unreadAfterId)
       })
       if (previous !== undefined) void attempt("close chat", () => telegram.closeChat(previous))
-      const open = attempt("open chat", () => telegram.openChat(chatId))
-      openPromises.set(chatId, open)
-      await open
-      if (view.selectedChatId !== chatId) return
-      if (tg.chats[chatId]?.isForum) await actions.refreshTopics(chatId)
-      else await actions.loadOlder(chatId, !!tg.messages[chatId])
+      try {
+        const open = attempt("open chat", () => telegram.openChat(chatId))
+        openPromises.set(chatId, open)
+        await open
+        if (view.selectedChatId !== chatId) return
+        if (tg.chats[chatId]?.isForum) await actions.refreshTopics(chatId)
+        else if (unreadAfterId !== undefined) await actions.loadAroundUnread(chatId, unreadAfterId)
+        else await actions.loadOlder(chatId, !!tg.messages[chatId])
+      } finally {
+        loadingChat.delete(key)
+      }
     },
 
     async refreshTopics(chatId: number) {
@@ -157,9 +179,21 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       const chatId = view.selectedChatId
       if (chatId === undefined) return
       clearViewed(chatId)
-      setView("topicId", id)
-      if (id === undefined) await actions.refreshTopics(chatId)
-      else await actions.loadOlder(chatId, true)
+      const topic = id === undefined ? undefined : tg.topics[chatId]?.find((t) => t.id === id)
+      const unreadAfterId = topic && topic.unread > 0 ? (topic.lastReadInboxId ?? 0) : undefined
+      const key = id !== undefined ? messageKey(chatId, id) : undefined
+      if (key) loadingChat.add(key)
+      batch(() => {
+        setView("topicId", id)
+        setView("unreadAfterId", unreadAfterId)
+      })
+      try {
+        if (id === undefined) await actions.refreshTopics(chatId)
+        else if (unreadAfterId !== undefined) await actions.loadAroundUnread(chatId, unreadAfterId, id)
+        else await actions.loadOlder(chatId, true)
+      } finally {
+        if (key) loadingChat.delete(key)
+      }
     },
 
     activeMessages(): Message[] {
@@ -169,7 +203,9 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
     },
 
     atStart: (chatId: number) => !!tg.historyStart[historyKey(chatId)],
+    isDetached: (chatId: number) => !!tg.historyDetached[historyKey(chatId)],
     isLoadingOlder: (chatId: number) => loadingHistory.has(historyKey(chatId)),
+    isLoadingHistory: (chatId: number) => loadingHistory.has(historyKey(chatId)) || loadingChat.has(historyKey(chatId)),
     loadOlder(chatId: ChatId, latest = false): Promise<void> {
       const key = historyKey(chatId)
       const pending = loadingHistory.get(key)
@@ -177,10 +213,101 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       const topic = view.topicId
       if (view.selectedChatId !== chatId || (tg.chats[chatId]?.isForum && !topic) || (!latest && tg.historyStart[key])) return Promise.resolve()
       const oldest = latest ? 0 : actions.activeMessages()[0]?.id ?? 0
+      const replace = latest && !!tg.historyDetached[key]
       const task = attempt("load messages", async () => {
         const page = await telegram.getHistory(chatId, oldest, HISTORY_PAGE, topic)
         const older = oldest === 0 ? page : page.filter(m => m.id < oldest)
-        dispatch({ type: "history", chatId, messages: older, reachedStart: !older.length, topicId: topic })
+        dispatch({ type: "history", chatId, messages: older, reachedStart: !older.length, ...(latest ? { detached: false, replace } : {}), topicId: topic })
+      }).finally(() => loadingHistory.delete(key))
+      loadingHistory.set(key, task)
+      return task
+    },
+
+    /**
+     * Load a contiguous window centered on `afterId` (lastReadInboxId) so opening an unread
+     * chat lands on its oldest unread message even when hundreds are unread.
+     */
+    loadAroundUnread(chatId: ChatId, afterId: MessageId, topicId?: number): Promise<void> {
+      const key = topicId ? messageKey(chatId, topicId) : String(chatId)
+      const pending = loadingHistory.get(key)
+      if (pending) return pending
+      const task = attempt("load messages", async () => {
+        if (afterId > 0) {
+          let cursor = afterId
+          const newer: Message[] = []
+          let reachedEnd = false
+          for (let page = 0; page < 5; page++) {
+            const res = await telegram.getHistoryNewer(chatId, cursor, UNREAD_FORWARD, topicId)
+            if (view.selectedChatId !== chatId || view.topicId !== topicId) return
+            const batch = res.messages.filter((m) => m.id > cursor)
+            newer.push(...batch)
+            reachedEnd = res.reachedEnd || batch.length === 0
+            if (reachedEnd || newer.some((m) => !m.outgoing)) break
+            cursor = batch.at(-1)!.id
+          }
+          if (newer.length > 0) {
+            const contextLimit = reachedEnd ? Math.max(UNREAD_CONTEXT, HISTORY_PAGE - newer.length) : UNREAD_CONTEXT
+            const older = await telegram.getHistory(chatId, newer[0]!.id, contextLimit, topicId)
+            if (view.selectedChatId !== chatId || view.topicId !== topicId) return
+            const lastMsgId = topicId === undefined ? tg.chats[chatId]?.lastMessage?.id : undefined
+            const atBottom = reachedEnd || (lastMsgId !== undefined && newer.at(-1)!.id >= lastMsgId)
+            dispatch({
+              type: "history",
+              chatId,
+              messages: [...older, ...newer],
+              reachedStart: older.length === 0,
+              detached: !atBottom,
+              replace: true,
+              topicId,
+            })
+            return
+          }
+        }
+        // `afterId === 0` (nothing read yet) or no messages after `afterId`: load latest and page up if needed.
+        const page = await telegram.getHistory(chatId, 0, HISTORY_PAGE, topicId)
+        if (view.selectedChatId !== chatId || view.topicId !== topicId) return
+        dispatch({
+          type: "history",
+          chatId,
+          messages: page,
+          reachedStart: page.length === 0,
+          detached: false,
+          replace: true,
+          topicId,
+        })
+        const unread = topicId ? tg.topics[chatId]?.find((t) => t.id === topicId)?.unread ?? 0 : tg.chats[chatId]?.unreadCount ?? 0
+        if (afterId === 0 && unread > page.length && page.length > 0) {
+          let oldest = page[0]!.id
+          for (let i = 0; i < 10; i++) {
+            if (view.selectedChatId !== chatId || view.topicId !== topicId) return
+            const batch = (await telegram.getHistory(chatId, oldest, HISTORY_PAGE, topicId)).filter((m) => m.id < oldest)
+            dispatch({ type: "history", chatId, messages: batch, reachedStart: batch.length === 0, topicId })
+            if (batch.length === 0) break
+            oldest = batch[0]!.id
+            if (actions.activeMessages().filter((m) => !m.outgoing).length >= unread) break
+          }
+        }
+      }).finally(() => loadingHistory.delete(key))
+      loadingHistory.set(key, task)
+      return task
+    },
+
+    /** Page forward toward newer messages while viewing an older unread window. */
+    loadNewer(chatId: ChatId): Promise<void> {
+      const key = historyKey(chatId)
+      const pending = loadingHistory.get(key)
+      if (pending) return pending
+      const topic = view.topicId
+      if (view.selectedChatId !== chatId || (tg.chats[chatId]?.isForum && !topic) || !tg.historyDetached[key]) return Promise.resolve()
+      const newest = actions.activeMessages().at(-1)?.id
+      if (!newest) return Promise.resolve()
+      const task = attempt("load messages", async () => {
+        const { messages: page, reachedEnd } = await telegram.getHistoryNewer(chatId, newest, HISTORY_PAGE, topic)
+        if (view.selectedChatId !== chatId || view.topicId !== topic) return
+        const newer = page.filter((m) => m.id > newest)
+        const lastMsgId = topic === undefined ? tg.chats[chatId]?.lastMessage?.id : undefined
+        const atBottom = reachedEnd || newer.length === 0 || (lastMsgId !== undefined && newer.at(-1)!.id >= lastMsgId)
+        dispatch({ type: "history", chatId, messages: newer, detached: !atBottom, topicId: topic })
       }).finally(() => loadingHistory.delete(key))
       loadingHistory.set(key, task)
       return task
@@ -188,6 +315,9 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
 
     async loadUntil(chatId: ChatId, messageId: MessageId, maxPages = 40): Promise<boolean> {
       const key = historyKey(chatId)
+      if (tg.historyDetached[key] && messageId > (actions.activeMessages().at(-1)?.id ?? 0)) {
+        await actions.loadOlder(chatId, true)
+      }
       for (let page = 0; page <= maxPages; page++) {
         if (chatId !== view.selectedChatId || key !== historyKey(chatId)) return false
         const messages = actions.activeMessages()
@@ -259,14 +389,38 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       const chatId = view.selectedChatId
       const trimmed = text.trim()
       if (chatId === undefined || !trimmed) return
-      await attempt("send the message", () => telegram.sendText(chatId, trimmed, replyTo, view.topicId))
+      const topicId = view.topicId
+      const detached = actions.isDetached(chatId)
+      let sent = false
+      await attempt("send the message", async () => {
+        await telegram.sendText(chatId, trimmed, replyTo, topicId)
+        sent = true
+      })
+      if (!sent || view.selectedChatId !== chatId || view.topicId !== topicId) return
+      if (detached) {
+        setView("unreadAfterId", undefined)
+        await actions.loadOlder(chatId, true)
+      }
+      if (view.selectedChatId === chatId && view.topicId === topicId) setView("scrollToBottom", (n) => (n ?? 0) + 1)
     },
 
     /** Send one or more attachments to the open chat, with an optional markdown caption and reply. */
     async sendMedia(items: OutgoingMedia[], caption?: string, replyTo?: MessageId) {
       const chatId = view.selectedChatId
       if (chatId === undefined || items.length === 0) return
-      await attempt("send the attachment", () => telegram.sendMedia(chatId, items, caption, replyTo, view.topicId))
+      const topicId = view.topicId
+      const detached = actions.isDetached(chatId)
+      let sent = false
+      await attempt("send the attachment", async () => {
+        await telegram.sendMedia(chatId, items, caption, replyTo, topicId)
+        sent = true
+      })
+      if (!sent || view.selectedChatId !== chatId || view.topicId !== topicId) return
+      if (detached) {
+        setView("unreadAfterId", undefined)
+        await actions.loadOlder(chatId, true)
+      }
+      if (view.selectedChatId === chatId && view.topicId === topicId) setView("scrollToBottom", (n) => (n ?? 0) + 1)
     },
 
     async editMessage(chatId: ChatId, messageId: MessageId, text: string) {
@@ -353,6 +507,7 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
 
     markChatRead(chatId: ChatId, read: boolean) {
       const last = tg.chats[chatId]?.lastMessage?.id
+      if (read && view.selectedChatId === chatId) setView("unreadAfterId", undefined)
       return attempt(read ? "mark chat as read" : "mark chat as unread", () => telegram.markChatRead(chatId, read, last))
     },
 

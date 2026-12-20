@@ -333,9 +333,10 @@ export type TelegramEvent =
   | { type: "messageLoaded"; message: Message }
   | { type: "messageContent"; chatId: ChatId; messageId: MessageId; content: MessageContent }
   | { type: "messagesDeleted"; chatId: ChatId; messageIds: MessageId[] }
-  /** A page of history, oldest first. Produced by the store from `getHistory` results.
-   *  `reachedStart`: there is nothing older to load. */
-  | { type: "history"; chatId: ChatId; messages: Message[]; reachedStart?: boolean; topicId?: number }
+  /** A page of history, oldest first. Produced by the store from `getHistory` / `getHistoryNewer`.
+   *  `reachedStart`: nothing older to load. `detached`: newer messages exist below this window.
+   *  `replace`: replace the chat/topic's cached window with this contiguous page. */
+  | { type: "history"; chatId: ChatId; messages: Message[]; reachedStart?: boolean; detached?: boolean; replace?: boolean; topicId?: number }
   /** Every chat of `list` has been loaded. Produced by the store from `loadChats`. */
   | { type: "chatListEnd"; list: ChatListRef }
   /** Number of chats with unread messages in `list` (folder and archive badges). */
@@ -362,6 +363,8 @@ export interface TelegramService {
   loadChats(list: ChatListRef, limit: number): Promise<boolean>
   /** Messages older than `fromMessageId` (0 = newest), oldest first. */
   getHistory(chatId: ChatId, fromMessageId: MessageId, limit: number, topicId?: number): Promise<Message[]>
+  /** Messages strictly newer than `afterMessageId` (> 0), oldest first, plus whether the latest message was reached. */
+  getHistoryNewer(chatId: ChatId, afterMessageId: MessageId, limit: number, topicId?: number): Promise<{ messages: Message[]; reachedEnd: boolean }>
   botCommands(chatId: ChatId): Promise<BotCommand[]>
   reactions(m: Message): Promise<string[]>
   react(m: Message, emoji: string, remove: boolean): Promise<void>

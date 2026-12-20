@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { initialTelegramState, reduce } from "../src/state/reducer"
-import { chatsInList, isSelfChat, outgoingReceipt } from "../src/state/selectors"
+import { chatsInList, firstUnreadMessageId, isSelfChat, outgoingReceipt } from "../src/state/selectors"
 import type { Chat, Message } from "../src/telegram/types"
 
 const chat = (id: number, order: string, pinned = false): Chat => ({
@@ -153,4 +153,46 @@ test("outgoing read receipts track chatPatch, topicPatch, albums, channels and S
   reduce(s, { type: "topicPatch", chatId: 16, topicId: 1, patch: { lastReadOutboxId: 20 } })
   expect(outgoingReceipt(s, s.chats[16]!, t1)).toBe("read")
   expect(outgoingReceipt(s, s.chats[16]!, t2)).toBe("sent")
+})
+
+test("firstUnreadMessageId skips outgoing messages and snaps albums to their first item", () => {
+  const m = (id: number, extra: Partial<Message> = {}): Message => ({ ...msg(id, 1), ...extra })
+  const list = [
+    m(10),
+    m(11, { outgoing: true }),
+    m(12, { albumId: "a1" }),
+    m(13, { albumId: "a1" }),
+    m(14),
+  ]
+  expect(firstUnreadMessageId(list, undefined)).toBeUndefined()
+  expect(firstUnreadMessageId(list, 0)).toBe(10)
+  expect(firstUnreadMessageId(list, 10)).toBe(12) // skips outgoing 11
+  expect(firstUnreadMessageId(list, 12)).toBe(12) // snaps album item 13 to album lead 12
+  expect(firstUnreadMessageId(list, 14)).toBeUndefined()
+  // When older history isn't loaded (`atStart: false`) and the slice starts after `unreadAfterId`,
+  // don't falsely mark the slice's first message as the oldest unread message.
+  expect(firstUnreadMessageId(list, 5, false)).toBeUndefined()
+  expect(firstUnreadMessageId(list, 5, true)).toBe(10)
+  expect(firstUnreadMessageId(list, 0, false)).toBe(10)
+})
+
+test("detached unread history replaces stale cache and ignores live newMessage gaps until re-attached", () => {
+  const s = initialTelegramState()
+  reduce(s, { type: "chat", chat: chat(1, "5") })
+  reduce(s, { type: "history", chatId: 1, messages: [msg(1), msg(2)], reachedStart: true })
+  reduce(s, { type: "history", chatId: 1, messages: [msg(50), msg(51)], detached: true, replace: true })
+  expect(s.messages[1]!.map((m) => m.id)).toEqual([50, 51])
+  expect(s.historyStart[1]).toBeUndefined()
+  expect(s.historyDetached[1]).toBe(true)
+
+  // Live incoming message updates sidebar lastMessage without creating a gap in the detached window.
+  reduce(s, { type: "newMessage", message: msg(90) })
+  expect(s.messages[1]!.map((m) => m.id)).toEqual([50, 51])
+  expect(s.chats[1]!.lastMessage?.id).toBe(90)
+
+  // Re-attaching at the bottom resumes live newMessage appends.
+  reduce(s, { type: "history", chatId: 1, messages: [msg(90)], detached: false })
+  expect(s.historyDetached[1]).toBeUndefined()
+  reduce(s, { type: "newMessage", message: msg(91) })
+  expect(s.messages[1]!.map((m) => m.id)).toEqual([50, 51, 90, 91])
 })

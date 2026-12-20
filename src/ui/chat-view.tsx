@@ -3,7 +3,7 @@ import type { Renderable, ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
 import type { ComposeStore } from "../state/compose"
 import type { PrefsStore } from "../state/prefs"
-import { canSendInChat } from "../state/selectors"
+import { canSendInChat, firstUnreadMessageId } from "../state/selectors"
 import type { AppStore } from "../state/store"
 import type { Chat, ChatId, Media, Message, MessageId, MessageSender } from "../telegram/types"
 import { Avatar, type AvatarDisplay } from "./avatar"
@@ -68,8 +68,9 @@ export interface ChatViewProps {
   onJump: (chatId: ChatId, messageId: MessageId) => void
 }
 
-/** Rows from the top at which scrolling up starts loading older messages. */
+/** Rows from the top/bottom at which scrolling starts loading older/newer messages. */
 const LOAD_OLDER_AT = 3
+const LOAD_NEWER_AT = 3
 
 /** Right pane: header with view controls, messages (list or bubbles), composer and key hints. */
 export function ChatView(props: ChatViewProps) {
@@ -78,16 +79,29 @@ export function ChatView(props: ChatViewProps) {
   const prefs = props.prefs.prefs
   const chat = () => (view.selectedChatId === undefined ? undefined : tg.chats[view.selectedChatId])
   const messages = createMemo(actions.activeMessages)
+  const firstUnreadId = createMemo(() => {
+    const chatId = view.selectedChatId
+    return chatId === undefined ? undefined : firstUnreadMessageId(messages(), view.unreadAfterId, actions.atStart(chatId))
+  })
+  const detached = () => view.selectedChatId !== undefined && actions.isDetached(view.selectedChatId)
+  const viewKey = () => (view.selectedChatId === undefined ? undefined : view.topicId ? `${view.selectedChatId}:${view.topicId}` : String(view.selectedChatId))
   const topic = () => tg.topics[view.selectedChatId ?? 0]?.find(t => t.id === view.topicId)
   const canSend = () => canSendInChat(tg, chat()) && !topic()?.closed
   const bubbles = () => prefs.messageLayout === "bubbles"
   // Navigation (3), Find (6), two gaps and right padding, plus optional avatar and gap.
   const titleWidth = () => Math.max(1, props.width - 12 - (props.avatars !== "off" ? 5 : 0))
 
-  // --- Scrolling: page in older history at the top, mark what's visible as read.
+  // --- Scrolling: page in older/newer history, jump to oldest unread on open, mark visible read.
   let scroll: ScrollBoxRenderable | undefined
   const nodes = new Map<MessageId, Renderable>()
   const register = (id: MessageId, node: Renderable | undefined) => (node ? nodes.set(id, node) : nodes.delete(id))
+  let unreadNode: Renderable | undefined
+  const registerUnread = (node: Renderable | undefined, prev?: Renderable) => {
+    if (node) unreadNode = node
+    else if (!prev || unreadNode === prev) unreadNode = undefined
+  }
+  // Chat/topic key waiting for its initial scroll to the "Unread messages" line before marking read.
+  let pendingUnreadKey: string | undefined
 
   /** Message ids on screen, top to bottom. */
   const onScreen = (): MessageId[] => {
@@ -114,16 +128,56 @@ export function ChatView(props: ChatViewProps) {
     })
   }
 
+  const loadNewer = async (chatId: ChatId) => {
+    if (!scroll || actions.isLoadingOlder(chatId)) return
+    // Keep the top visible message steady while newer unread pages append below.
+    const first = onScreen()[0]
+    const node = first === undefined ? undefined : nodes.get(first)
+    const release = node ? scroll.anchor(node) : undefined
+    await actions.loadNewer(chatId)
+    if (scroll?.isDestroyed) return
+    scroll?.afterLayout(() => {
+      release?.()
+      check()
+    })
+  }
+
+  function positionUnread() {
+    const chatId = view.selectedChatId
+    const key = viewKey()
+    if (!scroll || scroll.isDestroyed || chatId === undefined || pendingUnreadKey !== key) return
+    if (actions.isLoadingHistory(chatId)) return
+    const targetId = firstUnreadId()
+    const node = unreadNode && !unreadNode.isDestroyed ? unreadNode : targetId !== undefined ? nodes.get(targetId) : undefined
+    if (node && !node.isDestroyed) {
+      scroll.scrollChildIntoView(node, { align: "start", inset: 0 })
+      pendingUnreadKey = undefined
+      scroll.afterLayout(check)
+      return
+    }
+    pendingUnreadKey = undefined
+    scroll.scrollTo(Infinity)
+    scroll.afterLayout(check)
+  }
+
   function check() {
     const chatId = view.selectedChatId
     if (!scroll || chatId === undefined || scroll.isDestroyed) return
+    if (pendingUnreadKey !== undefined && pendingUnreadKey === viewKey()) {
+      positionUnread()
+      return
+    }
     if (props.windowFocused) actions.markViewed(chatId, onScreen())
     if (scroll.scrollTop <= LOAD_OLDER_AT && !actions.atStart(chatId)) void loadOlder(chatId)
+    if (actions.isDetached(chatId) && scroll.scrollTop + scroll.viewport.height >= scroll.scrollHeight - LOAD_NEWER_AT) {
+      void loadNewer(chatId)
+    }
   }
 
   const attach = (el: ScrollBoxRenderable) => {
     scroll = el
     el.verticalScrollBar.on("change", check)
+    if (pendingUnreadKey !== undefined) el.afterLayout(positionUnread)
     onCleanup(() => {
       el.verticalScrollBar.off("change", check)
       if (scroll === el) scroll = undefined
@@ -132,7 +186,7 @@ export function ChatView(props: ChatViewProps) {
 
   const compose = props.compose
   // Opening another chat: keep what was typed as the old chat's draft, start from the new chat's
-  // draft, and show the newest messages.
+  // draft, and jump to the oldest unread message (or newest when already read).
   createEffect(
     on(
       [() => view.selectedChatId, () => view.topicId] as const,
@@ -140,7 +194,13 @@ export function ChatView(props: ChatViewProps) {
         if (prev?.[0] !== undefined && compose.state.editing === undefined) void actions.saveDraft(prev[0], compose.state.text, compose.state.replyTo, prev[1])
         const draft = next === undefined ? undefined : id ? topic()?.draft : tg.chats[next]?.draft
         compose.reset(draft ? actions.toMarkdown(draft.text) : "", draft?.replyTo)
-        scroll?.scrollTo(Infinity)
+        if (next !== undefined && view.unreadAfterId !== undefined) {
+          pendingUnreadKey = id ? `${next}:${id}` : String(next)
+          scroll?.afterLayout(positionUnread)
+        } else {
+          pendingUnreadKey = undefined
+          scroll?.scrollTo(Infinity)
+        }
       },
     ),
   )
@@ -151,10 +211,22 @@ export function ChatView(props: ChatViewProps) {
       (id) => {
         // After layout: a jump may have just loaded older pages above.
         if (id === undefined) return scroll?.scrollTo(Infinity)
+        pendingUnreadKey = undefined
         scroll?.afterLayout(() => {
           const node = nodes.get(id)
           if (node && scroll) scroll.scrollChildIntoView(node, { align: "nearest", inset: 1 })
         })
+      },
+      { defer: true },
+    ),
+  )
+  // Sending a message jumps to the bottom once the new (or re-attached) messages have laid out.
+  createEffect(
+    on(
+      () => view.scrollToBottom,
+      () => {
+        pendingUnreadKey = undefined
+        scroll?.afterLayout(() => scroll?.scrollTo(Infinity))
       },
       { defer: true },
     ),
@@ -189,6 +261,8 @@ export function ChatView(props: ChatViewProps) {
     messages: messages(),
     avatars: props.avatars,
     selected: compose.state.selected,
+    unreadId: firstUnreadId(),
+    registerUnread,
     revealed: (id: MessageId) => !!compose.state.revealed[id],
     register,
     onReveal: compose.reveal,
@@ -201,10 +275,10 @@ export function ChatView(props: ChatViewProps) {
     onOpenSender: props.onOpenSender,
     onCancelDownload: (id: number) => void actions.cancelDownload(id),
   })
-  // New messages, server IDs after send, another chat/topic, or the window coming back into focus: look again once laid out.
+  // New messages, server IDs after send, unread boundary, another chat/topic, or focus change: look again once laid out.
   createEffect(
     on(
-      [() => messages().length, () => messages().at(-1)?.id, () => view.selectedChatId, () => view.topicId, () => props.windowFocused],
+      [() => messages().length, () => messages().at(-1)?.id, firstUnreadId, () => view.selectedChatId, () => view.topicId, () => props.windowFocused],
       () => scroll?.afterLayout(check),
     ),
   )
@@ -311,7 +385,7 @@ export function ChatView(props: ChatViewProps) {
                   flexGrow={1}
                   zIndex={1}
                   scrollX={false}
-                  stickyScroll
+                  stickyScroll={!detached()}
                   stickyStart="bottom"
                   paddingLeft={2}
                   paddingRight={2}

@@ -17,6 +17,8 @@ export interface TelegramState {
   files: Record<number, FileInfo>
   /** Chats whose history is loaded back to the first message. */
   historyStart: Record<string, boolean>
+  /** Chats (or topics) currently viewing an older unread window not yet attached to the live bottom. */
+  historyDetached: Record<string, boolean>
   /** Lists (by `listKey`) whose chats are all loaded. */
   listsComplete: Record<string, boolean>
   /** Chats with unread messages, per list (by `listKey`). */
@@ -37,6 +39,7 @@ export const initialTelegramState = (): TelegramState => ({
   messages: {},
   files: {},
   historyStart: {},
+  historyDetached: {},
   listsComplete: {},
   unreadChats: {},
   loose: {},
@@ -141,7 +144,10 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
       return
     case "newMessage": {
       const { message } = event
-      if (state.messages[message.chatId]) mergeMessages(state.messages[message.chatId]!, [message])
+      const key = message.topicId ? messageKey(message.chatId, message.topicId) : String(message.chatId)
+      if (state.messages[message.chatId] && !state.historyDetached[key]) {
+        mergeMessages(state.messages[message.chatId]!, [message])
+      }
       const chat = state.chats[message.chatId]
       if (chat && (!chat.lastMessage || chat.lastMessage.id <= message.id)) chat.lastMessage = message
       return
@@ -166,10 +172,27 @@ export function reduce(state: TelegramState, event: TelegramEvent): void {
     case "messagesDeleted":
       for (const id of event.messageIds) replaceMessage(state, event.chatId, id, () => undefined)
       return
-    case "history":
-      mergeMessages((state.messages[event.chatId] ??= []), event.messages)
-      if (event.reachedStart) state.historyStart[event.topicId ? messageKey(event.chatId, event.topicId) : event.chatId] = true
+    case "history": {
+      const key = event.topicId ? messageKey(event.chatId, event.topicId) : String(event.chatId)
+      if (event.replace) {
+        if (event.topicId !== undefined) {
+          state.messages[event.chatId] = (state.messages[event.chatId] ?? []).filter((m) => m.topicId !== event.topicId)
+          mergeMessages(state.messages[event.chatId]!, event.messages)
+        } else {
+          state.messages[event.chatId] = []
+          mergeMessages(state.messages[event.chatId]!, event.messages)
+        }
+        delete state.historyStart[key]
+      } else {
+        mergeMessages((state.messages[event.chatId] ??= []), event.messages)
+      }
+      if (event.reachedStart) state.historyStart[key] = true
+      if (event.detached !== undefined) {
+        if (event.detached) state.historyDetached[key] = true
+        else delete state.historyDetached[key]
+      }
       return
+    }
     case "chatListEnd":
       state.listsComplete[listKey(event.list)] = true
       return

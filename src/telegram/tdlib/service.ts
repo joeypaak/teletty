@@ -320,6 +320,26 @@ export class TdlibService implements TelegramService {
     return out.map(mapMessage).reverse() // TDLib returns newest first
   }
 
+  async getHistoryNewer(chatId: ChatId, afterMessageId: MessageId, limit: number, topicId?: number): Promise<{ messages: Message[]; reachedEnd: boolean }> {
+    const out: Td.message[] = []
+    let after = afterMessageId
+    let reachedEnd = false
+    for (let attempt = 0; attempt < 5 && out.length < limit; attempt++) {
+      const want = Math.min(99, limit - out.length)
+      const page = topicId
+        ? await this.td.invoke({ _: "getForumTopicHistory", chat_id: chatId, forum_topic_id: topicId, from_message_id: after, offset: -want, limit: want + 1 })
+        : await this.td.invoke({ _: "getChatHistory", chat_id: chatId, from_message_id: after, offset: -want, limit: want + 1, only_local: false })
+      const batch = page.messages.filter((m): m is Td.message => m !== null && m.id > after)
+      if (batch.length === 0) {
+        reachedEnd = true
+        break
+      }
+      for (let i = batch.length - 1; i >= 0; i--) out.push(batch[i]!)
+      after = batch[0]!.id
+    }
+    return { messages: out.map(mapMessage), reachedEnd }
+  }
+
   /** Telegram-style markdown → formattedText, with TDLib's own parser (synchronous, no network). */
   private markdown(text: string): Td.formattedText$Input {
     const parsed = tdl.execute({ _: "parseMarkdown", text: { _: "formattedText", text, entities: [] } })
