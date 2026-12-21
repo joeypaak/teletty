@@ -130,6 +130,20 @@ function runChecked(cmd: string[], cwd: string) {
   }
 }
 
+/**
+ * Packages the npm bundle must contain. At runtime Bun resolves an external `solid-js` to its
+ * server build (no reactivity), which breaks rendering; bundled, the Solid plugin swaps in the
+ * client build. Everything that imports `solid-js` must be bundled too so there is one copy.
+ */
+const NPM_BUNDLED = new Set(["solid-js", "@opentui/solid", "@opentui/keymap", "@opentui/qrcode"])
+
+function npmExternals(): string[] {
+  const pkg = JSON.parse(readFileSync(join(rootDir, "package.json"), "utf8"))
+  return Object.keys(pkg.dependencies ?? {})
+    .filter((name) => !NPM_BUNDLED.has(name))
+    .flatMap((name) => [name, `${name}/*`])
+}
+
 async function buildNpm(allowMissingKeys: boolean) {
   const outdir = join(rootDir, "dist")
   mkdirSync(outdir, { recursive: true })
@@ -138,13 +152,16 @@ async function buildNpm(allowMissingKeys: boolean) {
     outdir,
     naming: "cli.js",
     target: "bun",
-    packages: "external",
+    external: npmExternals(),
     plugins: [solidPlugin],
     banner: "#!/usr/bin/env bun",
     define: readDefine(allowMissingKeys),
   })
   assertSuccess(res, "npm build")
   const outFile = join(outdir, "cli.js")
+  if (/from\s*"solid-js|require\("solid-js/.test(readFileSync(outFile, "utf8"))) {
+    throw new Error("npm build left solid-js external; Bun would load its server build at runtime")
+  }
   chmodSync(outFile, 0o755)
   console.log(`Built ${outFile}`)
 }
