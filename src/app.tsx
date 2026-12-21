@@ -1,6 +1,8 @@
 import { ReactionPicker } from "./ui/reaction-picker"
 import { canVote, InteractionContext, PollChoices, QuickReactions, type Interactions } from "./ui/interactions"
 import { MessageSearch } from "./ui/message-search"
+import { StickerPicker, StickerSetSheet } from "./ui/sticker-picker"
+import { layoutTable, registerLayoutFallbacks } from "./ui/key-layouts"
 import { writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { basename, extname, join } from "node:path"
@@ -33,7 +35,7 @@ import { copyPng, pastePng, readClipboard, type ClipboardContent } from "./ui/im
 import { freeName, openExternal } from "./ui/open"
 import { MediaViewer, viewable, viewerItems, type ViewerItem } from "./ui/media-viewer"
 import { links, plainText } from "./telegram/text"
-import type { BotCommand, Chat, ChatId, ChatProfile, Media, Message, MessageActions, UserId } from "./telegram/types"
+import type { BotCommand, Chat, ChatId, ChatProfile, Media, Message, MessageActions, StickerItem, UserId } from "./telegram/types"
 import { bindingsFor, formatKey, type CommandName } from "./ui/keys"
 import { OverlayHost } from "./ui/overlay-host"
 import { ResizeHandle } from "./ui/resize-handle"
@@ -70,6 +72,8 @@ export interface AppProps {
 /** Providers that need the renderer: keymap and theme. */
 export function Root(props: AppProps) {
   const keymap = createDefaultOpenTuiKeymap(useRenderer())
+  // Shortcuts keep working on Korean, Russian… layouts (physical key, else a character table).
+  onCleanup(registerLayoutFallbacks(keymap, layoutTable(props.config.keyboard.layouts, props.config.keyboard.map)))
   return (
     <KeymapProvider keymap={keymap}>
       <ThemeProvider config={{ theme: props.prefs.prefs.theme ?? props.config.theme, themes: props.config.themes }} onWarning={(w) => props.ui.toast("warning", w)}>
@@ -197,6 +201,58 @@ function App(props: AppProps) {
     const next = i < 0 ? (delta < 0 ? list.length - 1 : -1) : i + delta
     compose.select(next >= 0 && next < list.length ? list[next]!.id : undefined)
   }
+
+  // --- Multi-select: picked messages, acted on together from the selection bar.
+  /** A message and the rest of its album, which are picked together. */
+  const albumIdsOf = (m: Message) => (m.albumId ? openMessages().filter((x) => x.albumId === m.albumId).map((x) => x.id) : [m.id])
+  const togglePick = (m: Message) => {
+    compose.pick(albumIdsOf(m))
+    compose.select(m.albumId ? albumHead(m) : m.id)
+  }
+  /** Picked messages still in the chat, oldest first. */
+  const pickedMessages = (): Message[] => {
+    const chatId = store.view.selectedChatId
+    if (chatId === undefined) return []
+    return compose.pickedIds().flatMap((id) => findMessage(tg, chatId, id) ?? [])
+  }
+  /** Ctrl+Shift+↑/↓: pick the current message and the next one along. */
+  const extendPick = (delta: number) => {
+    const current = selectedMessage()
+    if (current) compose.pick(albumIdsOf(current), true)
+    moveMessageSelection(delta)
+    const next = selectedMessage()
+    if (next) compose.pick(albumIdsOf(next), true)
+  }
+  /** Run a bulk action only if every picked message allows it. */
+  const allowed = async (ms: Message[], ok: (can: MessageActions) => boolean, what: string) => {
+    const all = await Promise.all(ms.map((m) => actions.messageActions(m.chatId, m.id)))
+    if (all.every((c) => c && ok(c))) return all as MessageActions[]
+    ui.toast("warning", `Some of the selected messages can't be ${what}`)
+    return undefined
+  }
+  const selection = {
+    toggle: togglePick,
+    cancel: () => compose.cancel(),
+    async forward() {
+      const ms = pickedMessages()
+      if (ms.length && (await allowed(ms, (c) => c.canForward, "forwarded"))) forward(ms, () => compose.clearPicked())
+    },
+    copy() {
+      const texts = pickedMessages().flatMap((m) => textOf(m)?.text || [])
+      if (!texts.length) return void ui.toast("warning", "The selected messages have no text")
+      copy(texts.join("\n\n"), texts.length > 1 ? `Copied ${texts.length} messages` : "Copied")
+      compose.clearPicked()
+    },
+    async delete() {
+      const ms = pickedMessages()
+      if (!ms.length) return
+      const all = await allowed(ms, (c) => c.canDeleteForAll || c.canDeleteForSelf, "deleted")
+      if (!all) return
+      const can = { canDeleteForAll: all.every((c) => c.canDeleteForAll), canDeleteForSelf: all.every((c) => c.canDeleteForSelf) }
+      confirmDelete(ms, can, () => compose.clearPicked())
+    },
+  }
+
   const textOf = (m: Message) => contentText(m.content)
   const mediaOf = (m: Message): Media | undefined => (m.content.kind === "media" ? m.content.media : undefined)
 
@@ -346,16 +402,27 @@ function App(props: AppProps) {
     if (can?.canEdit) startEdit(mine)
   }
 
-  const confirmDelete = (m: Message, can: MessageActions) => {
+  /** Ask how to delete one message or several (from the same chat); `done` runs once they're deleted. */
+  const confirmDelete = (target: Message | Message[], can: Pick<MessageActions, "canDeleteForAll" | "canDeleteForSelf">, done?: () => void) => {
+    const ms = Array.isArray(target) ? target : [target]
+    const chatId = ms[0]!.chatId
+    const ids = ms.map((m) => m.id)
+    const remove = (forEveryone: boolean) => {
+      void actions.deleteMessages(chatId, ids, forEveryone)
+      done?.()
+    }
     const items: MenuItem[] = []
-    if (can.canDeleteForAll) items.push({ label: "Delete for everyone", danger: true, run: () => void actions.deleteMessages(m.chatId, [m.id], true) })
-    if (can.canDeleteForSelf) items.push({ label: can.canDeleteForAll ? "Delete just for me" : "Delete for me", danger: !can.canDeleteForAll, run: () => void actions.deleteMessages(m.chatId, [m.id], false) })
+    if (can.canDeleteForAll) items.push({ label: "Delete for everyone", danger: true, run: () => remove(true) })
+    if (can.canDeleteForSelf) items.push({ label: can.canDeleteForAll ? "Delete just for me" : "Delete for me", danger: !can.canDeleteForAll, run: () => remove(false) })
     items.push({ label: "Cancel", run: () => {} })
     let close = () => {}
-    close = ui.openOverlay({ placement: "center", title: "Delete message?", width: 40, render: () => <Menu items={items} onClose={() => close()} /> })
+    close = ui.openOverlay({ placement: "center", title: ms.length > 1 ? `Delete ${ms.length} messages?` : "Delete message?", width: 40, render: () => <Menu items={items} onClose={() => close()} /> })
   }
 
-  const forward = (m: Message) => {
+  /** Forward one message or several (from the same chat, oldest first); `done` runs once a chat is picked. */
+  const forward = (target: Message | Message[], done?: () => void) => {
+    const ms = Array.isArray(target) ? target : [target]
+    const from = ms[0]!.chatId
     let close = () => {}
     close = ui.openOverlay({
       placement: "center",
@@ -369,7 +436,8 @@ function App(props: AppProps) {
           placeholder="Search for a chat"
           onPick={(to) => {
             close()
-            void actions.forwardMessages(m.chatId, [m.id], to).then(() => ui.toast("success", `Forwarded to ${tg.chats[to]?.title ?? "chat"}`))
+            done?.()
+            void actions.forwardMessages(from, ms.map((m) => m.id), to).then(() => ui.toast("success", `Forwarded ${ms.length > 1 ? `${ms.length} messages ` : ""}to ${tg.chats[to]?.title ?? "chat"}`))
           }}
         />
       ),
@@ -475,6 +543,8 @@ function App(props: AppProps) {
           }),
       })
     if (can?.canForward) items.push({ label: "Forward", hint: "Alt+F", run: () => forward(m) })
+    const picked = !!compose.state.picked[m.id]
+    items.push({ label: picked ? "Unselect" : "Select", hint: props.keys["message.pick"][0] && formatKey(props.keys["message.pick"][0]), run: () => togglePick(m) })
     if (can && (can.canDeleteForAll || can.canDeleteForSelf)) items.push({ label: "Delete", hint: "Del", danger: true, run: () => confirmDelete(m, can) })
     return items
   }
@@ -486,20 +556,54 @@ function App(props: AppProps) {
   }
 
   /** The message menu, at the mouse (right-click) or centered (keyboard). */
+  /** The open message menu: its message, and how deep it sits in the overlay stack. Its shortcuts act on that message. */
+  const [messageMenu, setMessageMenu] = createSignal<{ m: Message; close: () => void; depth: number }>()
+  /** The message menu is the dialog on top (not covered by a picker it opened). */
+  const messageMenuOnTop = () => {
+    const menu = messageMenu()
+    return menu && ui.overlays().length === menu.depth ? menu : undefined
+  }
+  /** Close the message menu and return its message, if a shortcut was pressed in it. */
+  const takeMenuMessage = (): Message | undefined => {
+    const menu = messageMenuOnTop()
+    if (!menu) return undefined
+    menu.close()
+    return menu.m
+  }
+
   const openMessageMenu = async (m: Message, at?: { x: number; y: number }) => {
     if (ui.hasOverlay()) return
+    // Right-click highlights the message only while its menu is open; a keyboard selection stays.
+    const wasSelected = compose.state.selected === m.id
+    const release = () => {
+      if (!wasSelected && compose.state.selected === m.id) compose.select(undefined)
+    }
     compose.select(m.id)
     const target = reactionTarget(m)
     const [can, available] = await Promise.all([actions.messageActions(m.chatId, m.id), actions.reactions(target)])
-    if (ui.hasOverlay() || store.view.selectedChatId !== m.chatId || compose.state.selected !== m.id) return
+    if (ui.hasOverlay() || store.view.selectedChatId !== m.chatId || compose.state.selected !== m.id) return release()
     const emojis = [...new Set([...available, ...(target.reactions ?? []).filter(r => r.chosen).map(r => r.emoji)])]
     const items = messageItems(m, can)
+    if (m.content.kind === "sticker" && m.content.sticker) {
+      const sticker = m.content.sticker
+      const favorite = (await actions.stickerPanel())?.favorites.some((f) => f.file.id === sticker.file.id)
+      if (ui.hasOverlay() || compose.state.selected !== m.id) return release()
+      if (favorite !== undefined) items.push({ label: favorite ? "Remove from favorites" : "Add to favorites", run: () => void actions.setFavoriteSticker(sticker, !favorite).then((ok) => { if (ok) ui.toast("success", favorite ? "Removed from favorites" : "Added to favorites") }) })
+      if (sticker.setId) {
+        const setId = sticker.setId
+        items.push({ label: "View sticker set", run: () => openStickerSet(setId) })
+      }
+    }
     if (emojis.length) items.push({ label: "React…", run: () => pickReaction(target, emojis) })
     let close = () => {}
     close = ui.openOverlay({
       placement: at ?? "center",
       title: at ? undefined : "Message",
       width: 34,
+      onClose: () => {
+        setMessageMenu(undefined)
+        release()
+      },
       render: () => (
         <box>
           <QuickReactions emojis={emojis} choose={emoji => { close(); void actions.react(target, emoji) }} more={() => { close(); pickReaction(target, emojis) }} />
@@ -507,10 +611,12 @@ function App(props: AppProps) {
         </box>
       ),
     })
+    setMessageMenu({ m, close, depth: ui.overlays().length })
   }
 
+  /** Run on the message whose menu is open (closing it), else the selected message. */
   const withSelected = (fn: (m: Message, can: MessageActions | undefined) => void) => async () => {
-    const m = selectedMessage()
+    const m = takeMenuMessage() ?? selectedMessage()
     if (m) fn(m, await actions.messageActions(m.chatId, m.id))
   }
 
@@ -625,12 +731,37 @@ function App(props: AppProps) {
     close = ui.openOverlay({
       title: "Settings", placement: "center", width: 54,
       onClose: () => { if (!sidebarShown()) endSearch() },
-      render: () => <Settings config={props.config} store={props.prefs} ui={ui} onLogOut={() => { close(); void actions.logOut() }} />,
+      render: () => (
+        <Settings
+          config={props.config}
+          store={props.prefs}
+          ui={ui}
+          onLogOut={() => { close(); void actions.logOut() }}
+          shortcuts={{ open: () => openHelp({ fromSettings: true }), hint: props.keys["app.help"][0] && formatKey(props.keys["app.help"][0]) }}
+        />
+      ),
     })
   }
 
-  const openHelp = () => {
-    if (!ui.hasOverlay()) ui.openOverlay({ placement: "center", title: "Keyboard shortcuts", width: helpWidth(dims().width), render: () => <HelpOverlay keys={props.keys} /> })
+  /** The keyboard shortcuts list: F1 or /help, or stacked over Settings (Esc or "← Settings" goes back). */
+  const openHelp = (opts?: { fromSettings?: boolean }) => {
+    if (ui.hasOverlay() && !opts?.fromSettings) return
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: "center",
+      title: "Keyboard shortcuts",
+      width: helpWidth(dims().width),
+      render: () => (
+        <box gap={1}>
+          <Show when={opts?.fromSettings}>
+            <text fg={theme().accent} onMouseDown={() => close()}>
+              ← Settings
+            </text>
+          </Show>
+          <HelpOverlay keys={props.keys} reserve={opts?.fromSettings ? 2 : 0} />
+        </box>
+      ),
+    })
   }
 
   // Only complete the first word of a new message. Esc restores literal input.
@@ -908,12 +1039,76 @@ function App(props: AppProps) {
     })
   }
 
+  // --- Stickers: the panel (Alt+T, "☺ Sticker", /sticker) and a single set's sheet.
+  const stickerOverlays: (() => void)[] = []
+  const closeStickerOverlays = () => {
+    for (const close of stickerOverlays.splice(0).reverse()) close()
+  }
+  /** A dialog as large as the screen allows, up to 76 × 34. Returns its content size. */
+  const stickerDialog = () => {
+    const width = Math.min(76, dims().width - 4)
+    return { width, content: { width: width - 6, height: Math.min(34, dims().height - 6) } }
+  }
+  const sendSticker = (sticker: StickerItem) => {
+    closeStickerOverlays()
+    if (!canSendCurrent()) return
+    const replyTo = compose.state.editing === undefined ? compose.state.replyTo : undefined
+    if (replyTo !== undefined) compose.clearReply()
+    void actions.sendSticker(sticker, replyTo)
+  }
+  const openStickerSet = (setId: string, changed?: () => void) => {
+    const { width, content } = stickerDialog()
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: "center",
+      title: "Sticker set",
+      width,
+      onClose: () => {
+        const i = stickerOverlays.indexOf(close)
+        if (i >= 0) stickerOverlays.splice(i, 1)
+      },
+      render: () => (
+        <StickerSetSheet store={store} setId={setId} images={inlineImages()} width={content.width} height={content.height} canSend={canSendCurrent()} onSend={sendSticker} onChanged={changed} />
+      ),
+    })
+    stickerOverlays.push(close)
+  }
+  const openStickers = () => {
+    if (ui.hasOverlay() || !canSendCurrent()) return
+    const { width, content } = stickerDialog()
+    let close = () => {}
+    close = ui.openOverlay({
+      placement: "center",
+      title: "Stickers",
+      width,
+      onClose: () => {
+        const i = stickerOverlays.indexOf(close)
+        if (i >= 0) stickerOverlays.splice(i, 1)
+      },
+      render: () => (
+        <StickerPicker
+          store={store}
+          images={inlineImages()}
+          width={content.width}
+          height={content.height}
+          menuKeys={props.keys["message.menu"]}
+          nextKeys={props.keys["stickers.nextSet"]}
+          prevKeys={props.keys["stickers.prevSet"]}
+          onSend={sendSticker}
+          onViewSet={openStickerSet}
+        />
+      ),
+    })
+    stickerOverlays.push(close)
+  }
+
   const localCommands: MenuItem[] = [
     { label: "/settings", hint: "Settings", run: openSettings },
-    { label: "/help", hint: "Keyboard shortcuts", run: openHelp },
+    { label: "/help", hint: "Keyboard shortcuts", run: () => openHelp() },
     { label: "/find", hint: "Find in chat", run: () => findMessages(false) },
     { label: "/search", hint: "Search all messages", run: () => findMessages(true) },
     { label: "/attach", hint: "Attach photo, video or file", run: openAttach },
+    { label: "/sticker", hint: "Send a sticker", run: openStickers },
     { label: "/paste", hint: "Paste clipboard image", run: () => void pasteClipboardImage() },
     { label: "/info", hint: "Chat info / profile", run: () => { if (store.view.selectedChatId !== undefined) openProfile({ chatId: store.view.selectedChatId }) } },
     { label: "/layout", hint: "Toggle bubbles", run: toggleLayout },
@@ -935,6 +1130,11 @@ function App(props: AppProps) {
   useBindings(() => {
     const overlay = ui.hasOverlay()
     const names: CommandName[] = overlay ? ["app.quit", "overlay.close"] : ["app.quit", "app.help"]
+    // In a message's menu, its shortcuts work on that message (and close the menu).
+    if (messageMenuOnTop()) {
+      names.push("message.edit", "message.forward", "message.copy", "message.open", "message.delete", "message.pick")
+      if (canSendCurrent()) names.push("message.reply")
+    }
     if (!overlay && tg.auth.kind === "ready") names.push("app.settings")
     if (!overlay && tg.auth.kind === "ready" && searchFocused()) {
       // Typing goes to the search box; ↑/↓/Enter are the results' (bound in the sidebar).
@@ -947,12 +1147,18 @@ function App(props: AppProps) {
       if (chatShown) names.push("search.chat")
       if (chatShown && (!tg.chats[store.view.selectedChatId!]?.isForum || store.view.topicId)) {
         const writable = canSendCurrent()
-        names.push("chat.latest", "message.selectPrev", "message.selectNext")
-        if (writable) names.push("message.attach", "message.paste", "message.pasteImage")
+        names.push("chat.latest", "message.selectPrev", "message.selectNext", "message.pickPrev", "message.pickNext")
+        if (compose.picking()) {
+          // The selection bar replaces the message box: its actions work on every picked message.
+          names.push("message.forward", "message.copy", "message.delete")
+          if (compose.state.selected !== undefined) names.push("message.pick", "message.menu", "message.open")
+        } else {
+        if (writable) names.push("message.attach", "message.sticker", "message.paste", "message.pasteImage")
         if (compose.state.selected !== undefined) {
-          names.push("message.menu", "message.edit", "message.forward", "message.copy", "message.open", "message.delete")
+          names.push("message.pick", "message.menu", "message.edit", "message.forward", "message.copy", "message.open", "message.delete")
           if (writable) names.push("message.reply")
         } else if (writable && !compose.state.text && compose.state.editing === undefined) names.push("message.editLast")
+        }
       }
       // Esc: cancel the selection, edit or reply first; then clear a search; then go back.
       if (chatShown && slashItems().length) names.push("composer.dismiss")
@@ -965,7 +1171,7 @@ function App(props: AppProps) {
       commands: [
         { name: "app.quit", run: quit },
         { name: "app.settings", run: openSettings },
-        { name: "app.help", run: openHelp },
+        { name: "app.help", run: () => openHelp() },
         { name: "overlay.close", run: () => ui.closeOverlay() },
         { name: "chat.next", run: () => actions.moveSelection(1) },
         { name: "chat.prev", run: () => actions.moveSelection(-1) },
@@ -992,18 +1198,28 @@ function App(props: AppProps) {
         },
         { name: "message.reply", run: withSelected((m, can) => (can?.canReply ?? true) && compose.reply(m.id)) },
         { name: "message.edit", run: withSelected((m, can) => can?.canEdit && startEdit(m)) },
-        { name: "message.forward", run: withSelected((m, can) => can?.canForward && forward(m)) },
-        { name: "message.copy", run: withSelected((m) => textOf(m)?.text && copy(textOf(m)!.text)) },
+        { name: "message.forward", run: () => (compose.picking() && !messageMenuOnTop() ? void selection.forward() : void withSelected((m, can) => can?.canForward && forward(m))()) },
+        { name: "message.copy", run: () => (compose.picking() && !messageMenuOnTop() ? selection.copy() : void withSelected((m) => textOf(m)?.text && copy(textOf(m)!.text))()) },
+        {
+          name: "message.pick",
+          run: () => {
+            const m = takeMenuMessage() ?? selectedMessage()
+            if (m) togglePick(m)
+          },
+        },
+        { name: "message.pickPrev", run: () => extendPick(-1) },
+        { name: "message.pickNext", run: () => extendPick(1) },
         {
           name: "message.open",
           run: () => {
-            const m = selectedMessage()
+            const m = takeMenuMessage() ?? selectedMessage()
             const media = m && mediaOf(m)
             if (m && media) openMedia(m, media)
           },
         },
-        { name: "message.delete", run: withSelected((m, can) => can && (can.canDeleteForAll || can.canDeleteForSelf) && confirmDelete(m, can)) },
+        { name: "message.delete", run: () => (compose.picking() && !messageMenuOnTop() ? void selection.delete() : void withSelected((m, can) => can && (can.canDeleteForAll || can.canDeleteForSelf) && confirmDelete(m, can))()) },
         { name: "message.attach", run: openAttach },
+        { name: "message.sticker", run: openStickers },
         { name: "message.paste", run: () => void pasteFromClipboard() },
         { name: "message.pasteImage", run: () => void pasteClipboardImage() },
         { name: "chat.open", run: () => setChatOpen(true) },
@@ -1063,6 +1279,7 @@ function App(props: AppProps) {
           compose={compose}
           slashItems={slashItems()}
           onMessageMenu={(m, x, y) => void openMessageMenu(m, { x, y })}
+          selection={selection}
           onBack={narrow() || store.view.topicId ? back : undefined}
           onFind={findMessages}
           store={store}
@@ -1075,6 +1292,7 @@ function App(props: AppProps) {
           images={inlineImages()}
           onOpenMedia={openMedia}
           onAttach={openAttach}
+          onStickers={openStickers}
           onPasteFiles={(paths) => void stageFiles(paths)}
           onPasteEmpty={() => void pasteFromClipboard({ attachmentOnly: true })}
           onComposerMenu={(x, y) => openComposerMenu({ x, y })}

@@ -68,6 +68,8 @@ teletty shows a QR code: on your phone open Telegram → Settings → Devices �
 | Drag the divider, Alt+Shift+← / → | Resize the chat list |
 | Alt+L or Settings → Message layout | Switch message layout |
 | Click + Attach, Alt+U, or /attach | Attach photos, videos, GIFs or files (browse folders, filter, or paste/drag a path; stage up to 10; toggle `[as file]` / `[spoiler]`) |
+| Click ☺ Sticker, Alt+T, or /sticker | Send a sticker (search, Tab between Favorites, Recent and your sets; right-click or Alt+M for favorites and the set) |
+| Message menu → Select, Alt+X, or Ctrl+Shift+↑/↓ | Select several messages; click to add or remove, then Forward (Alt+F), Copy (Alt+C) or Delete (Del) them together; Esc cancels |
 | Alt+V or /paste    | Paste a PNG image from the desktop clipboard |
 | Ctrl+B / Ctrl+I (also Alt+I) | Bold / italic |
 | Ctrl+Shift+X / Ctrl+Shift+P | Strikethrough / spoiler |
@@ -109,6 +111,10 @@ cache_limit_mb = 1024
 "chat.next" = ["alt+down", "ctrl+n"]
 "app.help" = "none"         # unbind
 
+[keyboard]                  # shortcuts on non-Latin layouts (see below)
+layouts = ["korean"]        # built-in tables; [] for none
+map = { "ф" = "a", "и" = "b" }  # your own: typed character = key
+
 [themes.mine]
 base = "dark"
 accent = "#ff79c6"
@@ -117,6 +123,8 @@ accent = "#ff79c6"
 Click **Settings** next to your account or press **Ctrl+,** or **F2**, even with the sidebar hidden. Use ↑/↓ and Enter or click a setting. **← Settings** or Esc returns from a choice. **Restore defaults…** restores the configuration loaded at startup after confirmation.
 
 **F2 → Theme** shows color samples for Nord, Everforest (Dark Medium), Dracula, One Dark, GitHub (Dark) and SynthWave '84. Automatic follows your terminal’s light or dark background. Use the lowercase names above for either `theme` or a custom theme’s `base` (except `auto`). Existing custom themes with the same names as these presets take precedence.
+
+**Other keyboard layouts.** Shortcuts are named by Latin keys, so with Korean, Russian or Greek input on, Alt+ㅅ has to be recognised as Alt+T. teletty first asks the terminal which physical key was pressed (kitty keyboard protocol); that works for every layout in terminals that report it (kitty, Ghostty, WezTerm, foot and others). Where the terminal doesn't, it falls back to a table: Korean 2-Set is built in, and `[keyboard] map` adds your own, one typed character per key (like Vim's `langmap`). On macOS, Alt shortcuts also need your terminal to send Option as Alt. Input methods that hold keys while composing (Pinyin, Japanese) may still swallow plain letters; Ctrl/Alt shortcuts and arrows, Enter, Esc and F-keys are unaffected.
 
 Theme, profile pictures, media display, syntax highlighting, chat list width and visibility, layout and archive row choices are remembered in `~/.local/state/teletty/preferences.json` and take precedence over `config.toml`, which teletty never rewrites.
 
@@ -149,6 +157,8 @@ Click **Show in chat** in the viewer header or press Enter to close the viewer a
 Right-click a photo, album tile, static WebP sticker or supported image attachment and choose **Copy image**. In the viewer, right-click the photo or press **C** to copy it directly. This puts a full-size PNG on the desktop clipboard of the computer running teletty. macOS uses the system pasteboard; Linux needs `wl-copy` (Wayland) or `xclip` (X11). Image copying requires permission to save the message and does not travel over OSC 52.
 
 Static WebP stickers appear inline. Animated and video stickers use a still thumbnail when available. Cards mode and stickers without a usable image show the emoji.
+
+To send a sticker, click **☺ Sticker** under the message box, press **Alt+T**, or run `/sticker`. Type an emoji or word to search, use Tab / Shift+Tab to switch between Favorites, Recent and your installed sets, and click or press Enter to send (it replies if a reply is pending). Right-click a sticker (or press Alt+M) to add it to favorites, remove it from Recent, or view its set. Right-click a sticker in a chat to favorite it or open its set, where **Add N stickers** (or A) installs the set and **Remove from my stickers** removes it.
 
 Photos, video thumbnails and GIFs are drawn in the chat: sharp in terminals with kitty graphics or sixel, as colored blocks elsewhere. Set `media.images = "cards"` to show them as cards instead. Files, songs and voice messages are cards. Click a card to open it in your system’s app; right-click → Save to Downloads keeps a copy. teletty keeps at most `media.cache_limit_mb` of downloaded media and removes the least recently used beyond that.
 

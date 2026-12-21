@@ -7,7 +7,14 @@ import { ellipsize } from "./format"
 import { Menu, type MenuItem } from "./menu"
 import { resolveTheme, useTheme } from "./theme"
 
-export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore; onLogOut: () => void }) {
+export function Settings(props: {
+  config: Config
+  store: PrefsStore
+  ui: UiStore
+  onLogOut: () => void
+  /** Open the keyboard shortcuts list on top of Settings; `hint` is its key (F1). */
+  shortcuts: { open: () => void; hint?: string }
+}) {
   const theme = useTheme()
   const dims = useTerminalDimensions()
   const { prefs, update } = props.store
@@ -68,6 +75,7 @@ export function Settings(props: { config: Config; store: PrefsStore; ui: UiStore
       run: () => update({ sidebarVisible: !prefs.sidebarVisible }),
     },
     setting("Archive row", prefs.archive, ["collapsed", "expanded", "hidden"], archive => update({ archive })),
+    { label: "Keyboard shortcuts", hint: `${props.shortcuts.hint ? `${props.shortcuts.hint} ` : ""}›`, run: props.shortcuts.open },
     {
       label: "Restore defaults…",
       run: () => choose("Restore settings from config.toml?", [

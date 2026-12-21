@@ -1,4 +1,4 @@
-import { createStore } from "solid-js/store"
+import { createStore, reconcile } from "solid-js/store"
 import type { MessageId, OutgoingMediaKind } from "../telegram/types"
 
 export interface PendingAttachment {
@@ -31,6 +31,8 @@ export interface ComposeState {
   insert: { text: string; seq: number }
   /** Messages whose spoilers were revealed (click, or "Reveal spoilers" in the menu). */
   revealed: Record<MessageId, true>
+  /** Messages picked for a bulk action (multi-select). Non-empty means the chat is in selection mode. */
+  picked: Record<MessageId, true>
 }
 
 /**
@@ -38,7 +40,7 @@ export interface ComposeState {
  * and the text (mirrored from the textarea so drafts and shortcuts can read it).
  */
 export function createComposeStore() {
-  const [state, setState] = createStore<ComposeState>({ text: "", attachments: [], load: { text: "", seq: 0 }, insert: { text: "", seq: 0 }, revealed: {} })
+  const [state, setState] = createStore<ComposeState>({ text: "", attachments: [], load: { text: "", seq: 0 }, insert: { text: "", seq: 0 }, revealed: {}, picked: {} })
   // What was in the box before editing started, restored when the edit is cancelled or sent.
   let beforeEdit: { text: string; replyTo?: MessageId } | undefined
 
@@ -60,6 +62,22 @@ export function createComposeStore() {
       if (state.editing !== undefined) compose.cancelEdit()
       setState({ replyTo: id, selected: undefined })
     },
+    clearReply: () => setState("replyTo", undefined),
+    /** In selection mode (at least one message picked). */
+    picking: () => Object.keys(state.picked).length > 0,
+    /** Picked ids, oldest first. */
+    pickedIds: () => Object.keys(state.picked).map(Number).sort((a, b) => a - b),
+    /** Pick or unpick messages together (an album's messages); toggles by default, judged by the first. */
+    pick(ids: MessageId[], on = !state.picked[ids[0]!]) {
+      if (ids.length === 0) return
+      const next: Record<MessageId, true> = { ...state.picked }
+      for (const id of ids) {
+        if (on) next[id] = true
+        else delete next[id]
+      }
+      setState("picked", reconcile(next))
+    },
+    clearPicked: () => setState("picked", reconcile({})),
     edit(id: MessageId, markdown: string) {
       if (state.editing === undefined) beforeEdit = { text: state.text, replyTo: state.replyTo }
       setState({ editing: id, replyTo: undefined, selected: undefined, attachments: [] })
@@ -96,14 +114,18 @@ export function createComposeStore() {
     },
     /** Esc: drop the selection, else the edit, else the reply, else staged attachments. */
     cancel(): boolean {
-      if (state.selected !== undefined) setState("selected", undefined)
+      if (compose.picking()) {
+        compose.clearPicked()
+        setState("selected", undefined)
+      }
+      else if (state.selected !== undefined) setState("selected", undefined)
       else if (state.editing !== undefined) compose.cancelEdit()
       else if (state.replyTo !== undefined) setState("replyTo", undefined)
       else if (state.attachments.length > 0) setState("attachments", [])
       else return false
       return true
     },
-    canCancel: () => state.selected !== undefined || state.editing !== undefined || state.replyTo !== undefined || state.attachments.length > 0,
+    canCancel: () => compose.picking() || state.selected !== undefined || state.editing !== undefined || state.replyTo !== undefined || state.attachments.length > 0,
     /** After sending: empty box, no reply, no staged attachments. */
     sent() {
       beforeEdit = undefined
@@ -114,6 +136,7 @@ export function createComposeStore() {
     reset(text: string, replyTo?: MessageId) {
       beforeEdit = undefined
       setState({ editing: undefined, selected: undefined, replyTo, attachments: [], revealed: {} })
+      compose.clearPicked()
       compose.setText(text)
     },
   }

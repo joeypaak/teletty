@@ -6,7 +6,7 @@
 export interface CommandSpec {
   title: string
   /** Section in the help overlay. */
-  group: "General" | "View" | "Chats" | "Messages" | "Formatting" | "Viewer"
+  group: "General" | "View" | "Chats" | "Messages" | "Formatting" | "Stickers" | "Viewer"
   keys: string[]
 }
 
@@ -37,6 +37,9 @@ export const commandSpecs = {
   "search.cancel": { title: "Clear the search", group: "Chats", keys: ["escape"] },
   "message.selectPrev": { title: "Select the previous message", group: "Messages", keys: ["ctrl+up"] },
   "message.selectNext": { title: "Select the next message", group: "Messages", keys: ["ctrl+down"] },
+  "message.pick": { title: "Select or unselect the message (multi-select)", group: "Messages", keys: ["alt+x"] },
+  "message.pickPrev": { title: "Extend the selection up", group: "Messages", keys: ["ctrl+shift+up"] },
+  "message.pickNext": { title: "Extend the selection down", group: "Messages", keys: ["ctrl+shift+down"] },
   "message.menu": { title: "Actions for the selected message", group: "Messages", keys: ["alt+m", "shift+f10"] },
   "message.reply": { title: "Reply to the selected message", group: "Messages", keys: ["alt+r"] },
   "message.edit": { title: "Edit the selected message", group: "Messages", keys: ["alt+e"] },
@@ -45,6 +48,9 @@ export const commandSpecs = {
   "message.copy": { title: "Copy the selected message", group: "Messages", keys: ["alt+c"] },
   "message.open": { title: "View the selected photo or video, or open the file", group: "Messages", keys: ["alt+o"] },
   "message.attach": { title: "Attach photo, video or file", group: "Messages", keys: ["alt+u"] },
+  "message.sticker": { title: "Send a sticker", group: "Stickers", keys: ["alt+t"] },
+  "stickers.nextSet": { title: "Next sticker set", group: "Stickers", keys: ["tab"] },
+  "stickers.prevSet": { title: "Previous sticker set", group: "Stickers", keys: ["shift+tab"] },
   "message.paste": { title: "Paste text, image or file", group: "Messages", keys: ["ctrl+v", "super+v"] },
   "message.pasteImage": { title: "Paste clipboard image", group: "Messages", keys: ["alt+v"] },
   "composer.dismiss": { title: "Dismiss slash commands", group: "Messages", keys: ["escape"] },
@@ -65,7 +71,7 @@ export const commandSpecs = {
   "viewer.save": { title: "Save to Downloads", group: "Viewer", keys: ["s"] },
   "viewer.show": { title: "Show the message in the chat", group: "Viewer", keys: ["return"] },
   "message.delete": { title: "Delete the selected message", group: "Messages", keys: ["delete"] },
-  "message.cancel": { title: "Cancel reply, edit or selection", group: "Messages", keys: ["escape"] },
+  "message.cancel": { title: "Cancel reply, edit or selection (clears picked messages first)", group: "Messages", keys: ["escape"] },
 } satisfies Record<string, CommandSpec>
 
 export type CommandName = keyof typeof commandSpecs

@@ -3,7 +3,7 @@ import { For } from "solid-js"
 import { commandSpecs, formatKey, type CommandName } from "./keys"
 import { useTheme } from "./theme"
 
-const groups = ["General", "View", "Chats", "Messages", "Formatting", "Viewer"] as const
+const groups = ["General", "View", "Chats", "Messages", "Formatting", "Stickers", "Viewer"] as const
 type Group = (typeof groups)[number]
 
 /** Dialog width for the shortcuts list: two columns when the terminal is wide enough. */
@@ -13,7 +13,7 @@ export const helpWidth = (terminalWidth: number) => (terminalWidth >= 120 ? 112 
  * Body of the keyboard shortcuts dialog. Lists the effective (user-overridden) keys,
  * in two columns when there's room, and scrolls (wheel or ↑/↓) when it's taller than the screen.
  */
-export function HelpOverlay(props: { keys: Record<CommandName, string[]> }) {
+export function HelpOverlay(props: { keys: Record<CommandName, string[]>; /** Rows used above the list (a back link). */ reserve?: number }) {
   const theme = useTheme()
   const dims = useTerminalDimensions()
   const entries = (Object.entries(commandSpecs) as [CommandName, (typeof commandSpecs)[CommandName]][]).filter(([name]) => props.keys[name].length > 0)
@@ -36,7 +36,7 @@ export function HelpOverlay(props: { keys: Record<CommandName, string[]> }) {
   const tallest = () => Math.max(...columns().map((c) => c.reduce((n, g) => n + size(g), 0)))
 
   return (
-    <scrollbox focused height={Math.min(tallest(), dims().height - 8)} scrollbarOptions={{ visible: false }} contentOptions={{ flexDirection: "row", gap: 4 }}>
+    <scrollbox focused height={Math.min(tallest(), dims().height - 8 - (props.reserve ?? 0))} scrollbarOptions={{ visible: false }} contentOptions={{ flexDirection: "row", gap: 4 }}>
       <For each={columns()}>
         {(column) => (
           <box flexDirection="column" gap={1} flexGrow={1} flexBasis={0}>

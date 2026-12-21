@@ -93,7 +93,7 @@ test("photos, the album, GIF, video, file, voice and sticker all show", async ()
   for (const s of ["▶ 0:04 · 131 KB", "Zooming in.", "teletty-roadmap.md", "Voice message", "0:03", "Spoiler · click to show"]) expect(inChat(frame, s)).toBe(true)
   // The sticker is drawn from its WebP, not shown as an emoji.
   expect(app.store.tg.files[912]?.done).toBe(true)
-  expect(inChat(frame, "Sticker")).toBe(false)
+  expect(frame.split("\n").some((l) => l.slice(CHAT_X).replace("☺ Sticker", "").includes("Sticker"))).toBe(false)
   // Previews were downloaded for what's on screen; the video itself waits for a click.
   expect(app.store.tg.files[908]?.done).toBe(true)
   expect(app.store.tg.files[909]).toBeUndefined()

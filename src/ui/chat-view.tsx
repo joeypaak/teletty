@@ -1,12 +1,13 @@
 import { Menu, type MenuItem } from "./menu"
 import type { Renderable, ScrollBoxRenderable } from "@opentui/core"
-import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js"
 import type { ComposeStore } from "../state/compose"
 import type { PrefsStore } from "../state/prefs"
 import { canSendInChat, firstUnreadMessageId } from "../state/selectors"
 import type { AppStore } from "../state/store"
 import type { Chat, ChatId, Media, Message, MessageId, MessageSender } from "../telegram/types"
 import { Avatar, type AvatarDisplay } from "./avatar"
+import { barBorder } from "./borders"
 import { Composer } from "./composer"
 import { chatSubtitle, ellipsize } from "./format"
 import { formatKey, type CommandName } from "./keys"
@@ -35,6 +36,15 @@ export function HeaderButton(props: { label: string; title?: string; active?: bo
   )
 }
 
+export interface SelectionActions {
+  /** Pick or unpick a message (its whole album). */
+  toggle: (m: Message) => void
+  forward: () => void
+  copy: () => void
+  delete: () => void
+  cancel: () => void
+}
+
 export interface ChatViewProps {
   /** Columns available to the chat pane (known from the layout, so it's right on the first frame). */
   width: number
@@ -52,6 +62,8 @@ export interface ChatViewProps {
   onToggleSidebar: () => void
   /** Right-click on a message at screen cell (x, y). */
   onMessageMenu: (m: Message, x: number, y: number) => void
+  /** Selection mode (multi-select): picking messages and the bulk actions in the bar under them. */
+  selection: SelectionActions
   /** Any click in the chat: the message box takes the keyboard back (e.g. from the search box). */
   onFind: (global: boolean) => void
   onActivate?: () => void
@@ -59,6 +71,7 @@ export interface ChatViewProps {
   images: boolean
   onOpenMedia: (m: Message, media: Media) => void
   onAttach: () => void
+  onStickers: () => void
   onPasteFiles?: (paths: string[]) => void
   onPasteEmpty?: () => void
   onComposerMenu?: (x: number, y: number) => void
@@ -259,6 +272,8 @@ export function ChatView(props: ChatViewProps) {
     }
   }
 
+  /** The message area, less the checkbox column while selecting. */
+  const listWidth = () => props.width - 5 - (compose.picking() ? 2 : 0)
   const messageProps = (c: Chat) => ({
     tg,
     chat: c,
@@ -274,7 +289,11 @@ export function ChatView(props: ChatViewProps) {
     onNeedMessage: actions.loadMessage,
     onNeedFile: actions.downloadFile,
     images: props.images,
-    onOpenMedia: props.onOpenMedia,
+    // While selecting, clicking a picture picks its message instead of opening it.
+    onOpenMedia: (m: Message, media: Media) => (compose.picking() ? props.selection.toggle(m) : props.onOpenMedia(m, media)),
+    picking: compose.picking(),
+    picked: (id: MessageId) => !!compose.state.picked[id],
+    onPick: props.selection.toggle,
     onJump: props.onJump,
     onOpenSender: props.onOpenSender,
     onCancelDownload: (id: number) => void actions.cancelDownload(id),
@@ -297,7 +316,7 @@ export function ChatView(props: ChatViewProps) {
       k("search.open") && `${k("search.open")} search`,
       k("app.help") && `${k("app.help")} help`,
     ].filter((h): h is string => !!h)
-    const room = props.width - (canSend() ? 14 : 4)
+    const room = props.width - (canSend() ? 26 : 4) // "+ Attach  ☺ Sticker"
     while (all.length > 1 && all.join("   ").length > room) all.splice(all.length - 2, 1) // keep help last
     return all.join("   ")
   }
@@ -400,12 +419,13 @@ export function ChatView(props: ChatViewProps) {
                   horizontalScrollbarOptions={{ visible: false }}
                   contentOptions={{ minHeight: "100%", justifyContent: "flex-end", paddingBottom: bubbles() ? 1 : 0 }}
                 >
-                  <Show when={bubbles()} fallback={<MessageList {...messageProps(c())} width={props.width - 5} />}>
-                    <MessageBubbles {...messageProps(c())} width={props.width - 5} />
+                  <Show when={bubbles()} fallback={<MessageList {...messageProps(c())} width={listWidth()} />}>
+                    <MessageBubbles {...messageProps(c())} width={listWidth()} />
                   </Show>
                 </scrollbox>
               </box>
               <box flexShrink={0} paddingLeft={1} paddingRight={1} paddingTop={1} flexDirection="column" backgroundColor={theme().bg}>
+                <Show when={!compose.picking()} fallback={<SelectionBar count={compose.pickedIds().length} keys={props.keys} width={props.width - 2} actions={props.selection} />}>
                 <Show when={canSend()} fallback={<Show when={topic()?.closed}><text fg={theme().muted}>Topic closed</text></Show>}>
                   <Show when={props.slashItems.length && compose.state.text} keyed>
                     <box backgroundColor={theme().surfaceHigh}>
@@ -430,26 +450,98 @@ export function ChatView(props: ChatViewProps) {
                 </Show>
                 <box flexDirection="row" justifyContent={canSend() ? "space-between" : "flex-end"} height={1} paddingLeft={1} paddingRight={1}>
                   <Show when={canSend()}>
-                    <text
-                      fg={theme().button}
-                      flexShrink={0}
-                      onMouseDown={(e) => {
-                        if (e.button === 0) {
-                          e.stopPropagation()
-                          props.onAttach()
-                        }
-                      }}
-                    >
-                      + Attach
-                    </text>
+                    <box flexDirection="row" gap={2} flexShrink={0}>
+                      <text
+                        fg={theme().button}
+                        flexShrink={0}
+                        onMouseDown={(e) => {
+                          if (e.button === 0) {
+                            e.stopPropagation()
+                            props.onAttach()
+                          }
+                        }}
+                      >
+                        + Attach
+                      </text>
+                      <text
+                        fg={theme().button}
+                        flexShrink={0}
+                        onMouseDown={(e) => {
+                          if (e.button === 0) {
+                            e.stopPropagation()
+                            props.onStickers()
+                          }
+                        }}
+                      >
+                        ☺ Sticker
+                      </text>
+                    </box>
                   </Show>
                   <text fg={theme().faint}>{hints()}</text>
                 </box>
+                </Show>
               </box>
             </Show>
           </>
         )}
       </Show>
+    </box>
+  )
+}
+/**
+ * Replaces the message box while messages are picked: how many, and what to do with them.
+ * Each button names its key; the keys work from anywhere in the chat.
+ */
+function SelectionBar(props: { count: number; keys: Record<CommandName, string[]>; width: number; actions: SelectionActions }) {
+  const theme = useTheme()
+  const key = (c: CommandName) => (props.keys[c][0] ? formatKey(props.keys[c][0]) : "")
+  const buttons = () => [
+    { label: "Forward", key: key("message.forward"), run: props.actions.forward },
+    { label: "Copy", key: key("message.copy"), run: props.actions.copy },
+    { label: "Delete", key: key("message.delete"), run: props.actions.delete, danger: true },
+    { label: "Cancel", key: key("message.cancel"), run: props.actions.cancel },
+  ]
+  const extend = () => [key("message.pickPrev"), key("message.pickNext")].filter(Boolean).join(" / ")
+  return (
+    <box flexDirection="column" flexShrink={0}>
+      <box
+        flexDirection="row"
+        justifyContent="space-between"
+        border={["left"]}
+        customBorderChars={barBorder}
+        borderColor={theme().accent}
+        backgroundColor={theme().input}
+        paddingLeft={1}
+        paddingRight={1}
+        paddingTop={1}
+        paddingBottom={1}
+      >
+        <text fg={theme().text} flexShrink={0}>
+          <b>{`${props.count} selected`}</b>
+        </text>
+        <box flexDirection="row" gap={2} flexShrink={1}>
+          <For each={buttons()}>
+            {(b) => (
+              <text
+                fg={b.danger ? theme().error : theme().button}
+                wrapMode="none"
+                onMouseDown={(e) => {
+                  if (e.button !== 0) return
+                  e.stopPropagation()
+                  b.run()
+                }}
+              >
+                {props.width >= 70 && b.key ? `${b.label} ${b.key}` : b.label}
+              </text>
+            )}
+          </For>
+        </box>
+      </box>
+      <box flexDirection="row" justifyContent="flex-end" height={1} paddingLeft={1} paddingRight={1}>
+        <text fg={theme().faint} wrapMode="none">
+          {ellipsize(`Click messages to select${extend() ? `   ${extend()} extend` : ""}`, Math.max(8, props.width - 2))}
+        </text>
+      </box>
     </box>
   )
 }

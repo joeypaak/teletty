@@ -42,6 +42,24 @@ export interface MessagesProps {
   onJump: (chatId: number, id: MessageId) => void
   /** Click on a message sender's avatar or name: open their profile. */
   onOpenSender?: (sender: MessageSender) => void
+  /** Selection mode: each message gets a checkbox and a click picks it instead. Callers leave the checkbox 2 columns. */
+  picking?: boolean
+  picked?: (id: MessageId) => boolean
+  onPick?: (m: Message) => void
+}
+
+/** Highlighted: picked while selecting, else the message picked with Ctrl+↑/↓ or right-click. */
+const lit = (props: MessagesProps, m: Message) => (props.picking ? !!props.picked?.(m.id) : props.selected === m.id)
+
+/** Selection-mode checkbox: ◉ picked, ○ not; the keyboard cursor's is in the accent color. */
+function PickMark(props: { list: MessagesProps; m: Message; width: number }) {
+  const theme = useTheme()
+  const picked = () => !!props.list.picked?.(props.m.id)
+  return (
+    <box width={props.width} flexShrink={0} alignSelf="center">
+      <text fg={picked() || props.list.selected === props.m.id ? theme().accent : theme().faint}>{picked() ? "◉" : "○"}</text>
+    </box>
+  )
 }
 
 const mediaContext = (props: MessagesProps): MediaContext => ({
@@ -193,7 +211,10 @@ function wire(m: Message, props: MessagesProps, album: () => Message[] | undefin
   return {
     ref: (node: Renderable) => ids().forEach((id) => props.register?.(id, node)),
     onMouseDown: (e: { button: number; x: number; y: number; stopPropagation: () => void }) => {
-      if (e.button === 2) {
+      if (e.button === 0 && props.picking && props.onPick) {
+        e.stopPropagation()
+        props.onPick(m)
+      } else if (e.button === 2) {
         e.stopPropagation()
         props.onMenu(m, e.x, e.y)
       } else if (text && hasSpoilers(text)) props.onReveal(m.id)
@@ -280,6 +301,9 @@ export function MessageList(props: MessagesProps) {
             <UnreadDivider width={props.width} register={props.registerUnread} />
           </Show>
           <box ref={w.ref} onMouseDown={w.onMouseDown} flexDirection="row" gap={1} flexShrink={0} marginTop={first() ? 1 : 0}>
+            <Show when={props.picking}>
+              <PickMark list={props} m={m} width={1} />
+            </Show>
             <Show when={withAvatars()}>
               <SenderAvatar m={m} tg={props.tg} show={first()} display={props.avatars} onNeedFile={props.onNeedFile} onClick={props.onOpenSender ? () => props.onOpenSender?.(m.sender) : undefined} />
             </Show>
@@ -291,7 +315,7 @@ export function MessageList(props: MessagesProps) {
               border={["left"]}
               customBorderChars={barBorder}
               borderColor={m.outgoing ? theme().outgoing : theme().incoming}
-              backgroundColor={props.selected === m.id ? theme().surfaceHigh : undefined}
+              backgroundColor={lit(props, m) ? theme().surfaceHigh : undefined}
             >
               <Show when={first()}>
                 <box flexDirection="row" gap={2}>
@@ -390,17 +414,30 @@ export function MessageBubbles(props: MessagesProps) {
             ref={w.ref}
             onMouseDown={w.onMouseDown}
             flexDirection="row"
-            gap={1}
+            gap={0}
             alignItems="flex-end"
             justifyContent={m.outgoing ? "flex-end" : "flex-start"}
             marginTop={first() ? 1 : 0}
             flexShrink={0}
-            backgroundColor={props.selected === m.id ? theme().surfaceHigh : undefined}
           >
+            <Show when={props.picking}>
+              <PickMark list={props} m={m} width={2} />
+              <Show when={m.outgoing}>
+                <box flexGrow={1} />
+              </Show>
+            </Show>
             <Show when={withAvatars() && !m.outgoing}>
               <SenderAvatar m={m} tg={props.tg} show={last()} display={props.avatars} onNeedFile={props.onNeedFile} onClick={props.onOpenSender ? () => props.onOpenSender?.(m.sender) : undefined} />
             </Show>
-            <box flexDirection="column" maxWidth={maxText() + 4} flexShrink={1}>
+            {/* A one-cell margin around the bubble, filled in while the message is selected. */}
+            <box
+              flexDirection="column"
+              maxWidth={maxText() + 6}
+              flexShrink={1}
+              paddingLeft={1}
+              paddingRight={1}
+              backgroundColor={lit(props, m) ? theme().surfaceHigh : undefined}
+            >
               <box height={1} border={["top", "left", "right"]} customBorderChars={bubbleTop} borderColor={bg()} />
               <box backgroundColor={bg()} paddingLeft={2} paddingRight={2} flexDirection="column">
                 <Show when={showName()}>

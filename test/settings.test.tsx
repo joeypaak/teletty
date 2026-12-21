@@ -197,3 +197,30 @@ test("Settings → Log out asks for confirmation before logging out and returns 
   await s.waitForFrame(f => f.includes("Note to self"))
   expect(app.store.tg.auth.kind).toBe("ready")
 })
+test("Settings links to the keyboard shortcuts; Esc or ← Settings goes back", async () => {
+  const app = await renderApp({ width: 110, height: 50 })
+  s = app.setup
+  await click("Settings")
+  await s.waitForFrame(f => f.includes("Keyboard shortcuts") && f.includes("F1 ›"))
+  await click("Keyboard shortcuts")
+  await s.waitForFrame(f => f.includes("← Settings") && f.includes("Keyboard shortcuts") && f.includes("Quit") && !f.includes("Message layout"))
+  await esc()
+  await s.waitForFrame(f => f.includes("Message layout") && !f.includes("← Settings"))
+  expect(app.ui.overlays().length).toBe(1)
+  await click("Keyboard shortcuts")
+  await s.waitForFrame(f => f.includes("← Settings"))
+  await click("← Settings")
+  await s.waitForFrame(f => f.includes("Message layout"))
+  expect(app.ui.overlays().length).toBe(1)
+})
+
+test("from the keyboard: ↓ to Keyboard shortcuts and Enter", async () => {
+  const app = await renderApp({ width: 110, height: 50 })
+  s = app.setup
+  s.mockInput.pressKey("F2")
+  await s.waitForFrame(f => f.includes("Message layout"))
+  for (let i = 0; i < 7; i++) s.mockInput.pressArrow("down")
+  s.mockInput.pressEnter()
+  await s.waitForFrame(f => f.includes("← Settings") && f.includes("Quit"))
+  expect(app.ui.overlays().length).toBe(2)
+})

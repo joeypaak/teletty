@@ -1,7 +1,7 @@
 import { batch } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
 import type { Logger } from "../log"
-import type { ChatId, ChatListRef, ChatProfile, Message, FileInfo, FormattedText, MessageActions, MessageId, OutgoingMedia, SharedMediaTab, TelegramEvent, TelegramService } from "../telegram/types"
+import type { ChatId, ChatListRef, ChatProfile, Message, FileInfo, FormattedText, MessageActions, MessageId, OutgoingMedia, SharedMediaTab, Sticker, StickerItem, StickerPanel, StickerSet, TelegramEvent, TelegramService } from "../telegram/types"
 import { findMessage, initialTelegramState, listKey, messageKey, reduce } from "./reducer"
 import { chatsInList } from "./selectors"
 
@@ -98,6 +98,25 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
       log.warn(`${what} failed:`, describe(e))
       return describe(e)
     }
+  }
+
+  /** Send something to the open chat or topic, then follow it to the bottom (re-attaching if detached). */
+  const sendToOpenChat = async (what: string, send: (chatId: ChatId, topicId: number | undefined) => Promise<void>) => {
+    const chatId = view.selectedChatId
+    if (chatId === undefined) return
+    const topicId = view.topicId
+    const detached = actions.isDetached(chatId)
+    let sent = false
+    await attempt(what, async () => {
+      await send(chatId, topicId)
+      sent = true
+    })
+    if (!sent || view.selectedChatId !== chatId || view.topicId !== topicId) return
+    if (detached) {
+      setView("unreadAfterId", undefined)
+      await actions.loadOlder(chatId, true)
+    }
+    if (view.selectedChatId === chatId && view.topicId === topicId) setView("scrollToBottom", (n) => (n ?? 0) + 1)
   }
 
   const actions = {
@@ -431,21 +450,71 @@ export function createAppStore(telegram: TelegramService, log: Logger, opts: Sto
 
     /** Send one or more attachments to the open chat, with an optional markdown caption and reply. */
     async sendMedia(items: OutgoingMedia[], caption?: string, replyTo?: MessageId) {
-      const chatId = view.selectedChatId
-      if (chatId === undefined || items.length === 0) return
-      const topicId = view.topicId
-      const detached = actions.isDetached(chatId)
-      let sent = false
-      await attempt("send the attachment", async () => {
-        await telegram.sendMedia(chatId, items, caption, replyTo, topicId)
-        sent = true
-      })
-      if (!sent || view.selectedChatId !== chatId || view.topicId !== topicId) return
-      if (detached) {
-        setView("unreadAfterId", undefined)
-        await actions.loadOlder(chatId, true)
+      if (items.length === 0) return
+      await sendToOpenChat("send the attachment", (chatId, topicId) => telegram.sendMedia(chatId, items, caption, replyTo, topicId))
+    },
+
+    /** Send a sticker to the open chat (or topic), optionally as a reply. */
+    async sendSticker(sticker: StickerItem, replyTo?: MessageId) {
+      await sendToOpenChat("send the sticker", (chatId, topicId) => telegram.sendSticker(chatId, sticker, replyTo, topicId))
+    },
+
+    /** Favorites, recent stickers and installed sets for the sticker panel; undefined if it failed. */
+    async stickerPanel(): Promise<StickerPanel | undefined> {
+      try {
+        return await telegram.stickerPanel()
+      } catch (e) {
+        log.error("load stickers failed", e)
+        dispatch({ type: "error", message: `Couldn't load stickers: ${describe(e)}` })
+        return undefined
       }
-      if (view.selectedChatId === chatId && view.topicId === topicId) setView("scrollToBottom", (n) => (n ?? 0) + 1)
+    },
+
+    async stickerSet(setId: string): Promise<StickerSet | undefined> {
+      try {
+        return await telegram.stickerSet(setId)
+      } catch (e) {
+        log.error("load sticker set failed", e)
+        dispatch({ type: "error", message: `Couldn't load the sticker set: ${describe(e)}` })
+        return undefined
+      }
+    },
+
+    async searchStickers(query: string): Promise<StickerItem[]> {
+      try {
+        return await telegram.searchStickers(query, view.selectedChatId)
+      } catch (e) {
+        log.warn("sticker search failed:", describe(e))
+        return []
+      }
+    },
+
+    /** Resolves to whether it worked. */
+    async installStickerSet(setId: string, installed: boolean): Promise<boolean> {
+      let ok = false
+      await attempt(installed ? "add the sticker set" : "remove the sticker set", async () => {
+        await telegram.installStickerSet(setId, installed)
+        ok = true
+      })
+      return ok
+    },
+
+    async setFavoriteSticker(sticker: Sticker, favorite: boolean): Promise<boolean> {
+      let ok = false
+      await attempt(favorite ? "add the sticker to favorites" : "remove the sticker from favorites", async () => {
+        await telegram.setFavoriteSticker(sticker, favorite)
+        ok = true
+      })
+      return ok
+    },
+
+    async removeRecentSticker(sticker: Sticker): Promise<boolean> {
+      let ok = false
+      await attempt("remove the sticker from recent", async () => {
+        await telegram.removeRecentSticker(sticker)
+        ok = true
+      })
+      return ok
     },
 
     async editMessage(chatId: ChatId, messageId: MessageId, text: string) {

@@ -47,6 +47,57 @@ test("a message that fails to send says so", async () => {
 
 // --- Reply, edit, delete
 
+test("in bubbles, the selection highlights a margin around the bubble, not the whole row", async () => {
+  const app = await renderApp({ width: 110, height: 34, prefs: { messageLayout: "bubbles" } })
+  setup = app.setup
+  await app.store.actions.selectChat(11)
+  await setup.waitForFrame((f) => inChat(f, "Very 1870s of you."))
+  await click(setup, "Very 1870s of you.", MouseButtons.RIGHT, CHAT_X)
+  await setup.waitForFrame((f) => f.includes("Copy text"))
+  await esc(setup) // keep the selection: open the menu from the keyboard instead
+  setup.mockInput.pressArrow("up", { ctrl: true })
+  await Bun.sleep(50)
+  await setup.flush()
+  const frame = setup.captureCharFrame()
+  const y = locate(frame, "Very 1870s of you.", CHAT_X).y
+  const x = locate(frame, "Very 1870s of you.", CHAT_X).x
+  /** Background of each cell on line `row`. */
+  const cells = (row: number) => setup!.captureSpans().lines[row]!.spans.flatMap((s) => Array.from({ length: s.width }, () => s.bg.toInts().join(",")))
+  const line = cells(y)
+  const plain = cells(y + 2)[CHAT_X + 2] // the empty row under the last bubble
+  // Away from the bubble the row keeps the plain background; the bubble (padding 2) sits in a 1-cell highlighted margin.
+  expect(line[CHAT_X]).toBe(plain)
+  expect(line[100]).toBe(plain)
+  const bubble = line[x]
+  expect(line[x - 3]).not.toBe(plain)
+  expect(line[x - 3]).not.toBe(bubble)
+  expect(line[x - 4]).toBe(plain)
+})
+
+test("right-click highlights a message only while its menu is open; a keyboard selection stays", async () => {
+  const app = await renderApp()
+  setup = app.setup
+  await app.store.actions.selectChat(11)
+  await setup.waitForFrame((f) => inChat(f, "Very 1870s of you."))
+  await click(setup, "Very 1870s of you.", MouseButtons.RIGHT, CHAT_X)
+  await setup.waitForFrame((f) => f.includes("Copy text"))
+  await esc(setup)
+  await setup.waitForFrame((f) => !f.includes("Copy text"))
+  // Nothing is selected any more, so Alt+R has nothing to reply to.
+  setup.mockInput.pressKey("r", { meta: true })
+  await Bun.sleep(50)
+  expect(setup.captureCharFrame()).not.toContain("Reply to")
+
+  setup.mockInput.pressArrow("up", { ctrl: true })
+  await Bun.sleep(50)
+  setup.mockInput.pressKey("m", { meta: true })
+  await setup.waitForFrame((f) => f.includes("Copy text"))
+  await esc(setup)
+  await setup.waitForFrame((f) => !f.includes("Copy text"))
+  setup.mockInput.pressKey("r", { meta: true })
+  await setup.waitForFrame((f) => f.includes("Reply to"))
+})
+
 test("right-click → Reply shows the reply bar; sending attaches it", async () => {
   const app = await renderApp()
   setup = app.setup
