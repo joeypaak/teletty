@@ -109,7 +109,7 @@ const viewerCommands = ["viewer.prev", "viewer.next", "viewer.play", "viewer.bac
 
 export interface MediaViewerProps {
   store: AppStore
-  /** The chat's photos and videos; re-read as history loads or messages arrive. */
+  /** The photos and videos ←/→ go through, oldest first; re-read as history loads or messages arrive. */
   items: () => ViewerItem[]
   start: ViewerItem
   /** Space for the viewer's content, in cells. */
@@ -134,7 +134,13 @@ export function MediaViewer(props: MediaViewerProps) {
   const { tg, actions } = props.store
   // Track the current item by key/message: the same file can appear several times.
   const [current, setCurrent] = createSignal<string | number>(itemKey(props.start))
-  const items = createMemo(() => props.items())
+  // The start item is always in the list: if the source doesn't have it, it's shown alone rather than
+  // showing whatever happens to be first.
+  const items = createMemo(() => {
+    const list = props.items()
+    const key = itemKey(props.start)
+    return list.some((i) => itemKey(i) === key) ? list : [props.start]
+  })
   const index = () => Math.max(0, items().findIndex((i) => itemKey(i) === current()))
   const item = () => items()[index()] ?? props.start
   const media = () => item().media

@@ -261,7 +261,13 @@ function App(props: AppProps) {
     const file = await actions.fetchFile(media.file.id)
     if (file?.path) open(file.path)
   }
-  const openViewer = (m: Message, media: Media, opts?: { stack?: boolean; onShowInChat?: () => void }) => {
+  type OpenMediaOpts = {
+    stack?: boolean
+    onShowInChat?: () => void
+    /** What ←/→ go through, oldest first; defaults to the open chat's loaded history. */
+    items?: () => ViewerItem[]
+  }
+  const openViewer = (m: Message, media: Media, opts?: OpenMediaOpts) => {
     if (!opts?.stack && ui.hasOverlay()) return
     let close = () => {}
     close = ui.openOverlay({
@@ -270,7 +276,7 @@ function App(props: AppProps) {
       render: () => (
         <MediaViewer
           store={store}
-          items={() => viewerItems(openMessages())}
+          items={opts?.items ?? (() => viewerItems(openMessages()))}
           start={{ message: m, media }}
           width={dims().width - 10}
           height={dims().height - 4}
@@ -281,7 +287,13 @@ function App(props: AppProps) {
           onShow={(i) => {
             close()
             opts?.onShowInChat?.()
-            if (i.message) compose.select(albumHead(i.message))
+            const msg = i.message
+            if (!msg) return
+            if (findMessage(tg, msg.chatId, msg.id)) compose.select(albumHead(msg))
+            else void (async () => {
+              if (msg.chatId !== store.view.selectedChatId) await actions.selectChat(msg.chatId)
+              await jumpTo(msg.chatId, msg.id)
+            })()
           }}
           onClose={() => close()}
         />
@@ -306,7 +318,7 @@ function App(props: AppProps) {
   }
 
   /** Click or Alt+O: photos and videos in the viewer (when pictures are on), anything else in its app. */
-  const openMedia = (m: Message, media: Media, opts?: { stack?: boolean; onShowInChat?: () => void }) => {
+  const openMedia = (m: Message, media: Media, opts?: OpenMediaOpts) => {
     if (inlineImages() && viewable(media)) openViewer(m, media, opts)
     else void openExternally(media)
   }
@@ -926,8 +938,10 @@ function App(props: AppProps) {
             close()
             openProfile({ userId: uid })
           }}
-          onOpenMedia={(m, media) => {
-            openMedia(m, media, { stack: true, onShowInChat: close })
+          onOpenMedia={(m, media, shared) => {
+            // ←/→ go through the chat's shared media (newest first from Telegram), not just the loaded page.
+            const items = shared ? viewerItems([...shared].reverse()) : undefined
+            openMedia(m, media, { stack: true, onShowInChat: close, items: items && (() => items) })
           }}
           onOpenProfilePhotos={(profile, startIndex) => openProfilePhotos(profile, startIndex)}
           onOpenLink={(url) => open(url)}

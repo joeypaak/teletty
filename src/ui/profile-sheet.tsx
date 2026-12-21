@@ -104,7 +104,8 @@ export function ProfileSheet(props: {
   onSearch?: () => void
   onCopy: (text: string, label: string) => void
   onOpenUser: (userId: UserId) => void
-  onOpenMedia?: (m: Message, media: Media) => void
+  /** `shared` is the Media tab's list (newest first), for going through it in the viewer. */
+  onOpenMedia?: (m: Message, media: Media, shared?: readonly Message[]) => void
   onOpenProfilePhotos?: (profile: ChatProfile, startIndex?: number) => void
   onOpenLink?: (url: string) => void
   onJump?: (chatId: ChatId, messageId: number) => void
@@ -453,7 +454,7 @@ export function ProfileSheet(props: {
                                   onMouseDown={(e) => {
                                     if (e.button === 0) {
                                       e.stopPropagation()
-                                      if (tab() === "media" && media && props.onOpenMedia) props.onOpenMedia(m, media)
+                                      if (tab() === "media" && media && props.onOpenMedia) props.onOpenMedia(m, media, items())
                                       else if (tab() === "links" && firstUrl && props.onOpenLink) props.onOpenLink(firstUrl)
                                       else if (props.chatId !== undefined && props.onJump) props.onJump(props.chatId, m.id)
                                     }
@@ -481,7 +482,7 @@ export function ProfileSheet(props: {
                                       cols={thumbCols}
                                       rows={thumbRows}
                                       store={props.store}
-                                      onOpen={props.onOpenMedia}
+                                      onOpen={(msg, media) => props.onOpenMedia?.(msg, media, items())}
                                     />
                                   )}
                                 </For>
