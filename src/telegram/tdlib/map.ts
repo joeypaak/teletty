@@ -14,7 +14,7 @@ import type {
   Media,
   Picture,
   RemoteFile,
-  Sticker, Reaction, Poll, BotButton,
+  Sticker, StickerItem, StickerSet, StickerSetInfo, Reaction, Poll, BotButton,
   FormattedText,
   Message,
   MessageActions,
@@ -230,8 +230,21 @@ export function mapSticker(s: Td.sticker): Sticker {
   const sticker: Sticker = { format: stickerFormats[s.format._], file: remote(s.sticker), width: s.width, height: s.height }
   const thumbnail = thumbPicture(s.thumbnail)
   if (thumbnail) sticker.thumbnail = thumbnail
+  if (s.set_id && s.set_id !== "0") sticker.setId = s.set_id
   return sticker
 }
+
+export const mapStickerItem = (s: Td.sticker): StickerItem => ({ ...mapSticker(s), emoji: s.emoji })
+
+/** A set's tab. The first cover sticker is its icon (TDLib's own set thumbnail is often TGS or WebM). */
+export function mapStickerSetInfo(s: Td.stickerSetInfo | Td.stickerSet): StickerSetInfo {
+  const stickers = s._ === "stickerSet" ? s.stickers : s.covers
+  const info: StickerSetInfo = { id: s.id, title: s.title, name: s.name, installed: s.is_installed && !s.is_archived, count: s._ === "stickerSet" ? s.stickers.length : s.size }
+  if (stickers[0]) info.cover = mapStickerItem(stickers[0])
+  return info
+}
+
+export const mapStickerSet = (s: Td.stickerSet): StickerSet => ({ ...mapStickerSetInfo(s), stickers: s.stickers.map(mapStickerItem) })
 
 export function mapReactions(info?: Td.messageInteractionInfo): Reaction[] {
   return (info?.reactions?.reactions ?? []).flatMap(r => r.type._ === "reactionTypeEmoji"

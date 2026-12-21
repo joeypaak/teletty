@@ -6,9 +6,9 @@ import * as tdl from "tdl"
 import type * as Td from "tdlib-types"
 import { getTdjson } from "prebuilt-tdlib"
 import type { Logger } from "../../log"
-import type { Topic, ChatId, ChatListRef, ChatProfile, FormattedText, Message, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, Reaction, SharedMediaTab, TelegramEvent, TelegramService } from "../types"
+import type { Topic, ChatId, ChatListRef, ChatProfile, FormattedText, Message, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, Reaction, SharedMediaTab, Sticker, StickerItem, StickerPanel, StickerSet, TelegramEvent, TelegramService } from "../types"
 import { toMarkdown } from "../text"
-import { mapBotCommands, mapDraft, mapActions, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, mapReactions, mapUser, patchReactions, toTdChatList, translateUpdate } from "./map"
+import { mapBotCommands, mapDraft, mapActions, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, mapReactions, mapStickerItem, mapStickerSet, mapStickerSetInfo, mapUser, patchReactions, toTdChatList, translateUpdate } from "./map"
 
 export interface TdlibOptions {
   apiId: number
@@ -365,6 +365,51 @@ export class TdlibService implements TelegramService {
       reply_to: replyTo ? { _: "inputMessageReplyToMessage", message_id: replyTo } : undefined,
       input_message_content: { _: "inputMessageText", text: this.markdown(text), clear_draft: true },
     })
+  }
+
+  async stickerPanel(): Promise<StickerPanel> {
+    const [favorites, recent, sets] = await Promise.all([
+      this.td.invoke({ _: "getFavoriteStickers" }),
+      this.td.invoke({ _: "getRecentStickers", is_attached: false }),
+      this.td.invoke({ _: "getInstalledStickerSets", sticker_type: { _: "stickerTypeRegular" } }),
+    ])
+    return { favorites: favorites.stickers.map(mapStickerItem), recent: recent.stickers.map(mapStickerItem), sets: sets.sets.map(mapStickerSetInfo) }
+  }
+
+  async stickerSet(setId: string): Promise<StickerSet> {
+    return mapStickerSet(await this.td.invoke({ _: "getStickerSet", set_id: setId }))
+  }
+
+  async searchStickers(query: string, chatId?: ChatId) {
+    const found = await this.td.invoke({ _: "getStickers", sticker_type: { _: "stickerTypeRegular" }, query, limit: 100, chat_id: chatId ?? 0 })
+    return found.stickers.map(mapStickerItem)
+  }
+
+  async sendSticker(chatId: ChatId, sticker: StickerItem, replyTo?: MessageId, topicId?: number) {
+    await this.td.invoke({
+      _: "sendMessage",
+      chat_id: chatId,
+      topic_id: topicId ? { _: "messageTopicForum", forum_topic_id: topicId } : undefined,
+      reply_to: replyTo ? { _: "inputMessageReplyToMessage", message_id: replyTo } : undefined,
+      input_message_content: {
+        _: "inputMessageSticker",
+        sticker: { _: "inputSticker", sticker: { _: "inputFileId", id: sticker.file.id }, width: sticker.width, height: sticker.height },
+        emoji: sticker.emoji,
+      },
+    })
+  }
+
+  async installStickerSet(setId: string, installed: boolean) {
+    await this.td.invoke({ _: "changeStickerSet", set_id: setId, is_installed: installed, is_archived: false })
+  }
+
+  async setFavoriteSticker(sticker: Sticker, favorite: boolean) {
+    const input = { _: "inputFileId" as const, id: sticker.file.id }
+    await this.td.invoke(favorite ? { _: "addFavoriteSticker", sticker: input } : { _: "removeFavoriteSticker", sticker: input })
+  }
+
+  async removeRecentSticker(sticker: Sticker) {
+    await this.td.invoke({ _: "removeRecentSticker", is_attached: false, sticker: { _: "inputFileId", id: sticker.file.id } })
   }
 
   private inputMedia(item: OutgoingMedia, caption?: Td.formattedText$Input): Td.InputMessageContent$Input {

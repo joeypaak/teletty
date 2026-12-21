@@ -51,6 +51,36 @@ export interface Sticker {
   width: number
   height: number
   thumbnail?: Picture
+  /** The sticker set it belongs to (TDLib's int64 id as a string); absent for stickers without a set. */
+  setId?: string
+}
+
+/** A sticker that can be sent, favorited or shown in the sticker panel. */
+export interface StickerItem extends Sticker {
+  emoji: string
+}
+
+/** A sticker set without its stickers (the panel's tabs). `cover` is drawn as its icon. */
+export interface StickerSetInfo {
+  id: string
+  title: string
+  /** Short name, as in t.me/addstickers/<name>. */
+  name: string
+  installed: boolean
+  /** Number of stickers in the set. */
+  count: number
+  cover?: StickerItem
+}
+
+export interface StickerSet extends StickerSetInfo {
+  stickers: StickerItem[]
+}
+
+/** What the sticker panel opens with: favorites, recently sent and the installed sets, in Telegram's order. */
+export interface StickerPanel {
+  favorites: StickerItem[]
+  recent: StickerItem[]
+  sets: StickerSetInfo[]
 }
 
 export type MediaKind = "photo" | "video" | "animation" | "videoNote" | "document" | "audio" | "voice"
@@ -374,6 +404,16 @@ export interface TelegramService {
   searchMessages(query: string, chatId?: number, offset?: string): Promise<SearchPage>
   /** Send text written in Telegram-style markdown (**bold**, __italic__, `code`, [link](url)…). */
   sendText(chatId: ChatId, text: string, replyTo?: MessageId, topicId?: number): Promise<void>
+  /** Favorite and recent stickers and the installed sticker sets. */
+  stickerPanel(): Promise<StickerPanel>
+  stickerSet(setId: string): Promise<StickerSet>
+  /** Stickers matching emoji or a keyword, from installed sets first. */
+  searchStickers(query: string, chatId?: ChatId): Promise<StickerItem[]>
+  sendSticker(chatId: ChatId, sticker: StickerItem, replyTo?: MessageId, topicId?: number): Promise<void>
+  /** Add a sticker set to (or remove it from) the installed sets. */
+  installStickerSet(setId: string, installed: boolean): Promise<void>
+  setFavoriteSticker(sticker: Sticker, favorite: boolean): Promise<void>
+  removeRecentSticker(sticker: Sticker): Promise<void>
   /** Send one attachment (or 2–10 as an album) with an optional markdown caption. */
   sendMedia(chatId: ChatId, items: OutgoingMedia[], caption?: string, replyTo?: MessageId, topicId?: number): Promise<void>
   editText(chatId: ChatId, messageId: MessageId, text: string): Promise<void>

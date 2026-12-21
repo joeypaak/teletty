@@ -2,7 +2,7 @@ import { basename, join } from "node:path"
 import { findDemoAssetsDir } from "../config/assets"
 import { messagePreview } from "../state/selectors"
 import { detectUrls, parseMarkdown, toMarkdown } from "./text"
-import type { Topic, AuthState, Chat, ChatId, ChatListRef, ChatProfile, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, SharedMediaTab, TelegramEvent, TelegramService, TextEntity, User, UserId } from "./types"
+import type { Sticker, StickerItem, StickerPanel, StickerSet, Topic, AuthState, Chat, ChatId, ChatListRef, ChatProfile, FileInfo, FormattedText, Media, Message, MessageActions, MessageId, OutgoingMedia, ProfileMember, ProfilePhoto, SharedMediaTab, TelegramEvent, TelegramService, TextEntity, User, UserId } from "./types"
 
 /** Original media made for the demo with ffmpeg's generators (fractals, cellular automata). */
 const assetDir = findDemoAssetsDir({ moduleUrl: import.meta.url })
@@ -21,10 +21,39 @@ const demoFiles: Record<number, { name: string; slow?: boolean }> = {
   910: { name: "teletty-roadmap.md" },
   911: { name: "voice.ogg" },
   912: { name: "heart.webp" },
+  913: { name: "sticker-fractal.webp" },
+  914: { name: "sticker-spectrum.webp" },
+  915: { name: "sticker-flower.webp" },
+  916: { name: "sticker-ripple.webp" },
+  917: { name: "sticker-ring.webp" },
+  918: { name: "sticker-rule30.webp" },
+  919: { name: "sticker-rule110.webp" },
+  920: { name: "sticker-life.webp" },
 }
 const fileSize = (id: number) => Bun.file(join(assetDir, demoFiles[id]!.name)).size
 const remote = (id: number) => ({ id, size: fileSize(id) })
 const pic = (id: number, width: number, height: number) => ({ file: remote(id), width, height })
+
+/** Demo sticker sets, drawn with ffmpeg's generators. "Automata" starts out not installed. */
+const demoSets: { id: string; title: string; name: string; stickers: [file: number, emoji: string, keyword: string][] }[] = [
+  {
+    id: "1001", title: "Shapes", name: "TelettyShapes",
+    stickers: [[912, "❤️", "heart"], [913, "🌀", "fractal"], [914, "🌈", "rainbow"], [915, "🌸", "flower"], [916, "🎯", "target"], [917, "💍", "ring"]],
+  },
+  {
+    id: "1002", title: "Automata", name: "TelettyAutomata",
+    stickers: [[918, "🤖", "robot"], [919, "🧩", "puzzle"], [920, "🌱", "life"]],
+  },
+]
+function demoSticker(file: number): StickerItem {
+  const set = demoSets.find((s) => s.stickers.some(([f]) => f === file))!
+  const size = file === 912 ? 128 : 256
+  return { format: "webp", file: remote(file), width: size, height: size, emoji: set.stickers.find(([f]) => f === file)![1], setId: set.id }
+}
+const stickerContent = (file: number): Message["content"] => {
+  const { emoji, ...sticker } = demoSticker(file)
+  return { kind: "sticker", emoji, sticker }
+}
 
 function media(id: MessageId, chatId: ChatId, from: number, m: Media, minutesAgo: number, caption?: string, albumId?: string): Message {
   const msg = message(id, chatId, from, plain(""), minutesAgo)
@@ -37,6 +66,7 @@ function media(id: MessageId, chatId: ChatId, from: number, m: Media, minutesAgo
 function photoClub(): Message[] {
   const photo = (file: number, w: number, h: number): Media => ({ kind: "photo", file: remote(file), preview: pic(file, w, h), width: w, height: h })
   return [
+    { ...text(299, 15, 3, "", 55), content: stickerContent(919) },
     media(300, 15, 3, { ...photo(902, 800, 500), preview: pic(901, 800, 500) }, 50, "Seahorse valley, rendered with ffmpeg."),
     media(301, 15, 2, photo(903, 640, 640), 40, "Three wallpaper ideas for the bubble view.", "a1"),
     media(302, 15, 2, photo(904, 640, 480), 40, undefined, "a1"),
@@ -45,7 +75,7 @@ function photoClub(): Message[] {
     media(305, 15, 3, { kind: "video", file: remote(909), preview: pic(908, 480, 270), width: 480, height: 270, duration: 4, fileName: "zoom.mp4", mimeType: "video/mp4" }, 20, "Zooming in."),
     media(306, 15, 2, { kind: "document", file: remote(910), fileName: "teletty-roadmap.md", mimeType: "text/markdown" }, 15),
     media(307, 15, 3, { kind: "voice", file: remote(911), duration: 3, mimeType: "audio/ogg" }, 12),
-    { ...text(308, 15, 2, "", 10), content: { kind: "sticker", emoji: "❤️", sticker: { format: "webp", file: remote(912), width: 128, height: 128 } } },
+    { ...text(308, 15, 2, "", 10), content: stickerContent(912) },
     media(309, 15, 3, { ...photo(905, 640, 800), spoiler: true }, 8, "Guess the colors."),
   ]
 }
@@ -434,6 +464,65 @@ export class DemoService implements TelegramService {
     }
     this.add(m)
     await this.setDraft(chatId, "", undefined, topicId)
+  }
+
+  private installedSets = new Set(["1001"])
+  private favoriteStickers: number[] = []
+  private recentStickers: number[] = [912]
+
+  private demoSet(id: string): StickerSet {
+    const s = demoSets.find((x) => x.id === id)
+    if (!s) throw new Error("STICKERSET_INVALID")
+    const stickers = s.stickers.map(([f]) => demoSticker(f))
+    return { id: s.id, title: s.title, name: s.name, installed: this.installedSets.has(s.id), count: stickers.length, cover: stickers[0], stickers }
+  }
+
+  async stickerPanel(): Promise<StickerPanel> {
+    return {
+      favorites: this.favoriteStickers.map(demoSticker),
+      recent: this.recentStickers.map(demoSticker),
+      sets: demoSets.filter((s) => this.installedSets.has(s.id)).map((s) => {
+        const { stickers: _, ...info } = this.demoSet(s.id)
+        return info
+      }),
+    }
+  }
+
+  async stickerSet(setId: string) {
+    return this.demoSet(setId)
+  }
+
+  /** Emoji or a keyword prefix; installed sets first, like TDLib's getStickers. */
+  async searchStickers(query: string) {
+    const q = query.trim().toLowerCase()
+    if (!q) return []
+    const sets = [...demoSets].sort((a, b) => Number(this.installedSets.has(b.id)) - Number(this.installedSets.has(a.id)))
+    return sets.flatMap((s) => s.stickers.filter(([, emoji, word]) => emoji.includes(q) || word.startsWith(q)).map(([f]) => demoSticker(f)))
+  }
+
+  async sendSticker(chatId: ChatId, sticker: StickerItem, replyTo?: MessageId, topicId?: number) {
+    const m = message(this.nextId++, chatId, ME, plain(""), 0)
+    const { emoji, ...rest } = sticker
+    m.content = { kind: "sticker", emoji, sticker: rest }
+    m.topicId = topicId
+    if (replyTo) m.replyTo = { chatId, messageId: replyTo }
+    this.add(m)
+    this.recentStickers = [sticker.file.id, ...this.recentStickers.filter((f) => f !== sticker.file.id)].slice(0, 20)
+  }
+
+  async installStickerSet(setId: string, installed: boolean) {
+    this.demoSet(setId)
+    if (installed) this.installedSets.add(setId)
+    else this.installedSets.delete(setId)
+  }
+
+  async setFavoriteSticker(sticker: Sticker, favorite: boolean) {
+    const rest = this.favoriteStickers.filter((f) => f !== sticker.file.id)
+    this.favoriteStickers = favorite ? [sticker.file.id, ...rest] : rest
+  }
+
+  async removeRecentSticker(sticker: Sticker) {
+    this.recentStickers = this.recentStickers.filter((f) => f !== sticker.file.id)
   }
 
   async sendMedia(chatId: ChatId, items: OutgoingMedia[], caption?: string, replyTo?: MessageId, topicId?: number) {

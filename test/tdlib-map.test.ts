@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type * as Td from "tdlib-types"
-import { mapBotCommands, mapChat, mapContent, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, patchReactions, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
+import { mapBotCommands, mapChat, mapContent, mapStickerSet, mapStickerSetInfo, mapFallbackProfilePhoto, mapFile, mapMessage, mapProfilePhoto, patchReactions, pickPhotoSizes, translateUpdate } from "../src/telegram/tdlib/map"
 
 test("auth states", () => {
   expect(translateUpdate({ _: "updateAuthorizationState", authorization_state: { _: "authorizationStateWaitOtherDeviceConfirmation", link: "tg://login?token=x" } })).toEqual([
@@ -342,4 +342,18 @@ test("patchReactions toggles emoji counts cleanly as a fallback", () => {
   expect(patchReactions([{ emoji: "👍", count: 3, chosen: true }], "👍", false)).toEqual([{ emoji: "👍", count: 3, chosen: true }])
   expect(patchReactions([{ emoji: "👍", count: 3, chosen: true }], "👍", true)).toEqual([{ emoji: "👍", count: 2, chosen: false }])
   expect(patchReactions([{ emoji: "👍", count: 1, chosen: true }, { emoji: "🔥", count: 2, chosen: false }], "👍", true)).toEqual([{ emoji: "🔥", count: 2, chosen: false }])
+})
+
+test("sticker sets: info with its first cover as icon, full sets with emoji and set ids", () => {
+  const file = (id: number) => ({ _: "file", id, size: 100, expected_size: 100, local: { path: "", is_downloading_completed: false, is_downloading_active: false, downloaded_size: 0 }, remote: {} })
+  const sticker = (id: number, emoji: string, setId = "55") => ({ _: "sticker", id: String(id), set_id: setId, emoji, width: 512, height: 512, format: { _: "stickerFormatWebp" }, full_type: { _: "stickerFullTypeRegular" }, sticker: file(id) })
+  const base = { id: "55", title: "Cats", name: "cats", is_owned: false, is_official: false, sticker_type: { _: "stickerTypeRegular" }, needs_repainting: false, is_allowed_as_chat_emoji_status: false, is_viewed: true }
+  const info = mapStickerSetInfo({ ...base, _: "stickerSetInfo", is_installed: true, is_archived: false, size: 40, covers: [sticker(1, "😺")] } as unknown as Td.stickerSetInfo)
+  expect(info).toEqual({ id: "55", title: "Cats", name: "cats", installed: true, count: 40, cover: { format: "webp", file: { id: 1, size: 100 }, width: 512, height: 512, emoji: "😺", setId: "55" } })
+  // Archived sets count as not installed.
+  expect(mapStickerSetInfo({ ...base, _: "stickerSetInfo", is_installed: true, is_archived: true, size: 0, covers: [] } as unknown as Td.stickerSetInfo)).toEqual({ id: "55", title: "Cats", name: "cats", installed: false, count: 0 })
+  const set = mapStickerSet({ ...base, _: "stickerSet", is_installed: false, is_archived: false, stickers: [sticker(1, "😺"), sticker(2, "😹", "0")], emojis: [] } as unknown as Td.stickerSet)
+  expect(set.count).toBe(2)
+  expect(set.installed).toBe(false)
+  expect(set.stickers.map((s) => [s.emoji, s.setId])).toEqual([["😺", "55"], ["😹", undefined]])
 })
