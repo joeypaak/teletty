@@ -1,3 +1,5 @@
+import { builtinLayouts, isBuiltinLayout, type BuiltinLayout } from "../ui/key-layouts"
+
 /**
  * User settings from `~/.config/teletty/config.toml`.
  * Unknown keys and bad values never stop startup: they become warnings shown as toasts.
@@ -35,6 +37,8 @@ export interface Config {
   media: { images: ImageMode; cacheLimitMb: number }
   /** Command name → key(s). An empty list unbinds the command. */
   keys: Record<string, string[]>
+  /** Shortcuts on non-Latin layouts: built-in character tables, plus the user's character → key map. */
+  keyboard: { layouts: BuiltinLayout[]; map: Record<string, string> }
 }
 
 export const defaultConfig = (): Config => ({
@@ -45,6 +49,7 @@ export const defaultConfig = (): Config => ({
   chatList: { archive: "collapsed" },
   media: { images: "inline", cacheLimitMb: 1024 },
   keys: {},
+  keyboard: { layouts: ["korean"], map: {} },
 })
 
 export interface LoadedConfig {
@@ -85,7 +90,7 @@ export function parseConfig(doc: unknown): LoadedConfig {
   }
 
   for (const k of Object.keys(doc)) {
-    if (!["theme", "themes", "layout", "chat", "chat_list", "media", "keys"].includes(k)) warn(k, "is not a known setting")
+    if (!["theme", "themes", "layout", "chat", "chat_list", "media", "keys", "keyboard"].includes(k)) warn(k, "is not a known setting")
   }
 
   if (doc.theme !== undefined) {
@@ -135,6 +140,21 @@ export function parseConfig(doc: unknown): LoadedConfig {
     if (typeof v === "string") config.keys[command] = v === "none" ? [] : [v]
     else if (Array.isArray(v) && v.every((x) => typeof x === "string")) config.keys[command] = v
     else warn(`keys.${command}`, 'must be a key like "ctrl+k", a list of keys, or "none"')
+  }
+
+  const keyboard = section("keyboard", ["layouts", "map"])
+  if (keyboard.layouts !== undefined) {
+    if (Array.isArray(keyboard.layouts) && keyboard.layouts.every(isBuiltinLayout)) config.keyboard.layouts = [...new Set(keyboard.layouts)]
+    else warn("keyboard.layouts", `must be a list of: ${Object.keys(builtinLayouts).join(", ")} (or [] for none)`)
+  }
+  if (keyboard.map !== undefined) {
+    if (!isTable(keyboard.map)) warn("keyboard.map", "must be a table")
+    else
+      for (const [char, key] of Object.entries(keyboard.map)) {
+        // One typed character → one key, as in a binding ("a", "[").
+        if ([...char].length === 1 && typeof key === "string" && key.length === 1 && /^[\x21-\x7e]$/.test(key)) config.keyboard.map[char] = key.toLowerCase()
+        else warn(`keyboard.map.${char}`, 'must map one character to one key, like "ф" = "a"')
+      }
   }
 
   return { config, warnings }
